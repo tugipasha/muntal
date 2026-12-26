@@ -5,7 +5,7 @@
 export const SHEETS_MAPPING = {
   delegate: 'Delegate',
   delegation: 'Delegation',
-  chairboard: 'Delegation',
+  chairboard: 'Chairboard',
   administrative: 'Admin',
   admin: 'Admin',
   press: 'Press'
@@ -151,6 +151,32 @@ export function buildPressPayload(formData) {
 }
 
 /**
+ * Normalizes Chairboard form data to structured Google Sheet column headers:
+ * full_name, email, phone, date_of_birth, school_name, grade_level,
+ * preferred_role, first_committee_preference, second_committee_preference,
+ * third_committee_preference, experiences, chairing_style, motivation_letter, references
+ */
+export function buildChairboardPayload(formData) {
+  return {
+    application_type: 'chairboard',
+    full_name: (formData.full_name || '').trim(),
+    email: (formData.email || '').trim(),
+    phone: (formData.phone || '').trim(),
+    date_of_birth: (formData.date_of_birth || '').trim(),
+    school_name: (formData.school_name || '').trim(),
+    grade_level: (formData.grade_level || '').trim(),
+    preferred_role: (formData.preferred_role || '').trim(),
+    first_committee_preference: (formData.first_committee_preference || '').trim(),
+    second_committee_preference: (formData.second_committee_preference || '').trim(),
+    third_committee_preference: (formData.third_committee_preference || '').trim(),
+    experiences: (formData.experiences || '').trim(),
+    chairing_style: (formData.chairing_style || '').trim(),
+    motivation_letter: (formData.motivation_letter || '').trim(),
+    references: (formData.references || '').trim()
+  };
+}
+
+/**
  * Central routing function that transforms track form data into the exact Google Sheet row payload
  *
  * @param {string} trackKey - 'delegate' | 'chairboard' | 'delegation' | 'admin' | 'administrative' | 'press'
@@ -162,6 +188,7 @@ export function buildApplicationPayload(trackKey, formData) {
     case 'delegate':
       return buildDelegatePayload(formData);
     case 'chairboard':
+      return buildChairboardPayload(formData);
     case 'delegation':
       return buildDelegationPayload(formData);
     case 'admin':

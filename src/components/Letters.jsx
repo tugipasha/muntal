@@ -17,7 +17,7 @@ export default function Letters() {
             </div>
             <div className="letter-card__identity">
               <span className="letter-card__role">SECRETARY-GENERAL</span>
-              <h3 className="letter-card__author">Bora Sücüllü</h3>
+              <h3 className="letter-card__author">Yiğit Karabıyık</h3>
             </div>
           </header>
 
@@ -36,7 +36,7 @@ export default function Letters() {
 
           <footer className="letter-card__footer">
             <span className="letter-card__rule" aria-hidden="true" />
-            <div className="letter-card__signatory-name">Bora Sücüllü</div>
+            <div className="letter-card__signatory-name">Yiğit Karabıyık</div>
             <div className="letter-card__signatory-role">Secretary-General of MUNTAL</div>
           </footer>
         </article>

@@ -5,16 +5,20 @@ export default function ScrollProgressBar() {
 
   useEffect(() => {
     let ticking = false;
+    let totalScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+
+    const measure = () => {
+      totalScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+    };
+
     const updateProgress = () => {
       if (!barRef.current) return;
-      const totalScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (totalScroll <= 0) {
-        barRef.current.style.width = '0%';
+        barRef.current.style.transform = 'scaleX(0)';
         return;
       }
-      const currentScroll = window.scrollY;
-      const pct = Math.min(Math.max((currentScroll / totalScroll) * 100, 0), 100);
-      barRef.current.style.width = `${pct}%`;
+      const ratio = Math.min(Math.max(window.scrollY / totalScroll, 0), 1);
+      barRef.current.style.transform = `scaleX(${ratio})`;
     };
 
     const handleScroll = () => {
@@ -27,10 +31,27 @@ export default function ScrollProgressBar() {
       }
     };
 
+    const handleResize = () => {
+      measure();
+      updateProgress();
+    };
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(document.documentElement);
+    }
+
     window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
+    measure();
     updateProgress();
 
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
+    };
   }, []);
 
   return (
@@ -38,10 +59,8 @@ export default function ScrollProgressBar() {
       <div
         className="scroll-progress-bar"
         ref={barRef}
-        style={{ width: '0%' }}
-      >
-        <span className="scroll-progress-glow"></span>
-      </div>
+        style={{ transform: 'scaleX(0)' }}
+      />
     </div>
   );
 }

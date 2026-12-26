@@ -32,15 +32,15 @@ export default function ApplyModal({ isOpen, trackKey = 'delegate', initialCommi
 
       // Add modal open class to body to hide nav header as in original CSS
       document.body.classList.add('apply-modal-open');
-      document.body.style.overflow = 'hidden';
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'apply', locked: true } }));
     } else {
       document.body.classList.remove('apply-modal-open');
-      document.body.style.overflow = '';
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'apply', locked: false } }));
     }
 
     return () => {
       document.body.classList.remove('apply-modal-open');
-      document.body.style.overflow = '';
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'apply', locked: false } }));
     };
   }, [isOpen, trackKey, initialCommittee]);
 

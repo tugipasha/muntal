@@ -8,45 +8,94 @@ export default function Navbar({ onOpenApply }) {
   const scrollTo = (targetId) => {
     setActiveSection(targetId);
     setIsMobileOpen(false);
-    window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { locked: false } }));
+    window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'nav', locked: false } }));
     window.dispatchEvent(new CustomEvent('muntal:scrollTo', { detail: { targetId } }));
   };
 
   useEffect(() => {
+    const sections = ['hero', 'letters', 'committees', 'team', 'apply'];
+    let offsets = [];
     let ticking = false;
+    let lastActive = 'hero';
+
+    const measureOffsets = () => {
+      offsets = sections
+        .map((id) => {
+          const el =
+            document.getElementById(id) ||
+            (id === 'letters'
+              ? document.getElementById('about') || document.getElementById('manifesto')
+              : null);
+          return el ? { id, top: el.offsetTop } : null;
+        })
+        .filter(Boolean);
+    };
+
+    const updateActive = () => {
+      if (!offsets.length) measureOffsets();
+      const scrollPos = window.scrollY + 200;
+      let current = 'hero';
+      for (let i = 0; i < offsets.length; i++) {
+        if (offsets[i].top <= scrollPos) {
+          current = offsets[i].id;
+        }
+      }
+      if (current !== lastActive) {
+        lastActive = current;
+        setActiveSection(current);
+      }
+    };
+
     const handleScroll = () => {
       if (!ticking) {
         requestAnimationFrame(() => {
-          const scrollPos = window.scrollY + 200;
-          const sections = ['hero', 'committees', 'letters', 'team', 'apply'];
-          let current = 'hero';
-
-          for (let i = 0; i < sections.length; i++) {
-            const id = sections[i];
-            const el = document.getElementById(id) || (id === 'letters' ? (document.getElementById('about') || document.getElementById('manifesto')) : null);
-            if (el && el.offsetTop <= scrollPos) {
-              current = id;
-            }
-          }
-          setActiveSection(current);
+          updateActive();
           ticking = false;
         });
         ticking = true;
       }
     };
 
+    const handleResize = () => {
+      measureOffsets();
+      updateActive();
+    };
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(document.documentElement);
+    }
+
+    measureOffsets();
+    updateActive();
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('muntal:reveal', handleResize);
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('muntal:reveal', handleResize);
+      resizeObserver?.disconnect();
+    };
   }, []);
 
   // Prevent background scroll when mobile drawer is open
   useEffect(() => {
-    document.body.style.overflow = isMobileOpen ? 'hidden' : '';
-    window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { locked: isMobileOpen } }));
+    window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'nav', locked: isMobileOpen } }));
     return () => {
-      document.body.style.overflow = '';
-      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { locked: false } }));
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'nav', locked: false } }));
     };
+  }, [isMobileOpen]);
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileOpen]);
 
   return (

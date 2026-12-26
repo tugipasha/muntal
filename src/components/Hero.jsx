@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CARD_SCALE,
   HERO_SCROLL_TURNS,
@@ -7,6 +7,8 @@ import {
 } from '../hero-config.js';
 
 export { CARD_SCALE, HERO_SCROLL_TURNS };
+
+const HERO_TEXT_REVEAL_DELAY_MS = 796;
 
 export function revealHeroTypography() {
   document.body.classList.remove('hero-replaying');
@@ -20,6 +22,7 @@ export function hideHeroTypography() {
 
 export default function Hero({ scrollStateRef }) {
   const containerRef = useRef(null);
+  const [textVisible, setTextVisible] = useState(false);
   const turns = normalizeHeroScrollTurns(HERO_SCROLL_TURNS);
   const extraRunwayVh = turns * HERO_SCROLL_VH_PER_TURN;
 
@@ -29,15 +32,49 @@ export default function Hero({ scrollStateRef }) {
 
     let cancelled = false;
     let cleanupSpiral = null;
-    let replayTimer = null;
+    let revealTimer = null;
+    let safetyTimer = null;
+
+    const showText = () => {
+      if (cancelled) return;
+      if (safetyTimer) {
+        clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+      revealHeroTypography();
+      setTextVisible(true);
+    };
+
+    const scheduleTextReveal = () => {
+      if (cancelled) return;
+      if (safetyTimer) {
+        clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+      if (revealTimer) clearTimeout(revealTimer);
+      revealTimer = setTimeout(showText, HERO_TEXT_REVEAL_DELAY_MS);
+    };
 
     const triggerReplayTypography = () => {
+      if (revealTimer) clearTimeout(revealTimer);
+      if (safetyTimer) clearTimeout(safetyTimer);
+      setTextVisible(false);
       hideHeroTypography();
-      if (replayTimer) clearTimeout(replayTimer);
-      replayTimer = setTimeout(() => {
-        revealHeroTypography();
-      }, 2050);
     };
+
+    // Always start hidden on initial load
+    document.body.classList.remove('hero-revealed');
+    document.body.classList.remove('hero-replaying');
+
+    const handleEarlyScroll = () => {
+      if (window.scrollY > 120) {
+        showText();
+      }
+    };
+    window.addEventListener('scroll', handleEarlyScroll, { passive: true });
+
+    // Safety fallback only if a hidden tab throttles animation frames forever
+    safetyTimer = setTimeout(showText, 6500);
 
     const startSpiral = () => {
       if (cancelled) return;
@@ -48,24 +85,27 @@ export default function Hero({ scrollStateRef }) {
             heroEl: containerRef.current,
             scrollStateRef,
             onReplayTypography: triggerReplayTypography,
+            onCardsConverged: scheduleTextReveal,
           });
         })
         .catch(() => {
-          // Graceful fallback: hero typography remains visible even if WebGL is unavailable
+          showText();
         });
     };
 
     // Defer WebGL bundle + scene initialization until after first paint
     let timerId = null;
     const rafId = requestAnimationFrame(() => {
-      timerId = setTimeout(startSpiral, 60);
+      timerId = setTimeout(startSpiral, 40);
     });
 
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
       if (timerId) clearTimeout(timerId);
-      if (replayTimer) clearTimeout(replayTimer);
+      if (revealTimer) clearTimeout(revealTimer);
+      if (safetyTimer) clearTimeout(safetyTimer);
+      window.removeEventListener('scroll', handleEarlyScroll);
       if (cleanupSpiral) cleanupSpiral();
     };
   }, [scrollStateRef]);
@@ -76,7 +116,7 @@ export default function Hero({ scrollStateRef }) {
       id="hero"
       style={{ '--hero-runway-extra': `${extraRunwayVh}vh` }}
     >
-      <section className="hero" ref={containerRef}>
+      <section className={`hero${textVisible ? ' is-text-visible' : ''}`} ref={containerRef}>
         <div className="hero__topbar">
           <span className="hero__topbar-spacer"></span>
           <span className="hero__topbar-center"></span>

@@ -27,8 +27,8 @@ const CONFIG = {
   scrollTurns: HERO_SCROLL_TURNS,
   totalImages: TILE_PALETTE.length,
   cameraZ: 12,
-  cameraSmoothing: 0.075,
-  scrollRotationSmoothing: 0.16,
+  cameraSmoothing: 0.06,
+  scrollRotationSmoothing: 0.11,
   baseRotationSpeed: 0.001,
   rotationDecay: 0.9,
   cameraYMultiplier: 0.2,
@@ -306,7 +306,7 @@ function mulMat4(out, a, b) {
   }
 }
 
-function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
+function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography, onCardsConverged }) {
   let disposed = false;
 
   const canvas = document.createElement('canvas');
@@ -420,6 +420,7 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   const CONVERGENCE_DURATION = 1600;
   let convergenceStart = performance.now();
   let convergenceActive = true;
+  let convergenceNotified = false;
 
   const updateTileMatrices = (now, forceConverged = false) => {
     const elapsed = now - convergenceStart;
@@ -458,7 +459,13 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
         sc * radialRatio
       );
     }
-    if (allDone || forceConverged) convergenceActive = false;
+    if (allDone || forceConverged) {
+      convergenceActive = false;
+      if (!convergenceNotified) {
+        convergenceNotified = true;
+        onCardsConverged?.();
+      }
+    }
   };
 
   let idleRotY = 0;
@@ -611,10 +618,6 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   };
 
   const onScroll = () => {
-    const heroRect = heroEl.getBoundingClientRect();
-    if (heroRect.bottom > 0 && heroRect.top < window.innerHeight) {
-      isHeroVisible = true;
-    }
     kick();
   };
   const onResize = () => {
@@ -627,6 +630,7 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   window.replayHeroIntro = () => {
     convergenceStart = performance.now();
     convergenceActive = true;
+    convergenceNotified = false;
     if (onReplayTypography) onReplayTypography();
     kick();
   };
@@ -666,7 +670,7 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   };
 }
 
-export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
+export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography, onCardsConverged }) {
   let disposed = false;
   let isMobile = window.innerWidth < 768;
 
@@ -693,7 +697,7 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   }
 
   if (!gl || (!isWebGL2 && !instExt)) {
-    return initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography });
+    return initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography, onCardsConverged });
   }
 
   let isSoftwareGl = false;
@@ -789,7 +793,7 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   const viewMatrix = new Float32Array(16);
   const modelMatrix = new Float32Array(16);
 
-  const maxDpr = isSoftwareGl ? 1.0 : isMobile ? 2.0 : 1.75;
+  const maxDpr = isSoftwareGl ? 1.0 : 1.5;
   let camState = computeResponsiveCamera(
     heroEl.clientWidth || window.innerWidth,
     heroEl.clientHeight || window.innerHeight
@@ -924,6 +928,7 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   const CONVERGENCE_DURATION = 2000;
   let convergenceStart = performance.now() + 250;
   let convergenceActive = !isSoftwareGl;
+  let convergenceNotified = false;
 
   const updateTileMatrices = (now, forceConverged = false) => {
     const elapsed = now - convergenceStart;
@@ -963,6 +968,10 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
     matricesDirty = true;
     if (allDone || forceConverged) {
       convergenceActive = false;
+      if (!convergenceNotified && !forceConverged) {
+        convergenceNotified = true;
+        onCardsConverged?.();
+      }
     }
   };
 
@@ -1129,10 +1138,6 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   window.addEventListener('mousemove', handleMouseMove, { passive: true });
 
   const handleScrollRender = () => {
-    const heroRect = heroEl.getBoundingClientRect();
-    if (heroRect.bottom > 0 && heroRect.top < window.innerHeight) {
-      isHeroVisible = true;
-    }
     if (isHeroVisible && (isSoftwareGl || (!animationFrameId && !throttledTimerId))) {
       kickOnDemandRender();
     }
@@ -1145,10 +1150,6 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
       heroLocalState.targetTiltX = 0;
       heroLocalState.targetTiltZ = 0;
     }
-    const heroRect = heroEl.getBoundingClientRect();
-    if (heroRect.bottom > 0 && heroRect.top < window.innerHeight) {
-      isHeroVisible = true;
-    }
     kickOnDemandRender();
   };
   window.addEventListener('resize', onResize, { passive: true });
@@ -1156,6 +1157,7 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
   window.replayHeroIntro = () => {
     convergenceStart = performance.now() + 250;
     convergenceActive = true;
+    convergenceNotified = false;
     if (onReplayTypography) onReplayTypography();
     kickOnDemandRender();
   };
@@ -1205,7 +1207,13 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography }) {
         if (isSoftwareGl) {
           animationFrameId = requestAnimationFrame(() => {
             animationFrameId = null;
-            if (!disposed) drawScene();
+            if (!disposed) {
+              drawScene();
+              if (!convergenceNotified) {
+                convergenceNotified = true;
+                onCardsConverged?.();
+              }
+            }
           });
         } else {
           animationFrameId = requestAnimationFrame(tick);

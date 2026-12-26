@@ -1,43 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { COMMITTEES, getCommitteeSvgArtwork } from '../committees-data.js';
+import { COMMITTEES } from '../committees-data.js';
 import { computeCommitteeCardLayout, easeOutCubic, shortestStepDelta, normalizeAngle } from '../utils/carouselMath.js';
-
-function LaurelEmblem() {
-  return (
-    <svg
-      className="team-poster__emblem-svg"
-      viewBox="0 0 100 100"
-      width="28"
-      height="28"
-      fill="none"
-      stroke="currentColor"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <circle cx="50" cy="50" r="22" stroke="currentColor" strokeWidth="2" fill="none" opacity="0.9" />
-      <ellipse cx="50" cy="50" rx="10" ry="22" stroke="currentColor" strokeWidth="1.5" fill="none" opacity="0.8" />
-      <line x1="28" y1="50" x2="72" y2="50" stroke="currentColor" strokeWidth="1.5" opacity="0.8" />
-      <ellipse cx="50" cy="38" rx="18" ry="6" stroke="currentColor" strokeWidth="1.2" fill="none" opacity="0.6" />
-      <ellipse cx="50" cy="62" rx="18" ry="6" stroke="currentColor" strokeWidth="1.2" fill="none" opacity="0.6" />
-
-      {/* Left Laurel */}
-      <path d="M 22 75 C 14 62 14 38 28 22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      <path d="M 20 72 C 14 70 10 65 14 61 C 18 64 21 68 20 72 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 16 58 C 10 56 6 50 11 47 C 15 50 17 54 16 58 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 16 44 C 10 41 8 35 13 32 C 17 35 18 40 16 44 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 20 32 C 16 27 16 20 22 19 C 24 23 23 29 20 32 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 27 22 C 25 16 28 10 34 11 C 34 16 31 20 27 22 Z" fill="currentColor" opacity="0.9" />
-
-      {/* Right Laurel */}
-      <path d="M 78 75 C 86 62 86 38 72 22" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      <path d="M 80 72 C 86 70 90 65 86 61 C 82 64 79 68 80 72 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 84 58 C 90 56 94 50 89 47 C 85 50 83 54 84 58 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 84 44 C 90 41 92 35 87 32 C 83 35 82 40 84 44 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 80 32 C 84 27 84 20 78 19 C 76 23 77 29 80 32 Z" fill="currentColor" opacity="0.9" />
-      <path d="M 73 22 C 75 16 72 10 66 11 C 66 16 69 20 73 22 Z" fill="currentColor" opacity="0.9" />
-    </svg>
-  );
-}
 
 export default function CommitteesSection({ onOpenDossier }) {
   const total = COMMITTEES.length;
@@ -48,10 +11,11 @@ export default function CommitteesSection({ onOpenDossier }) {
   const sectionRef = useRef(null);
   const stageRef = useRef(null);
   const trackRef = useRef(null);
-  const cylinderState = useRef({ angle: -2 * 72 });
+  const cylinderState = useRef({ angle: -2 * (360 / total) });
   const tweenRafRef = useRef(null);
-  const isDraggingRef = useRef(false);
+  const dragSuppressClickUntilRef = useRef(0);
   const isInteractingRef = useRef(false);
+  const isDraggingRef = useRef(false);
   const autoRotateTimerRef = useRef(null);
 
   const stopTween = useCallback(() => {
@@ -189,14 +153,21 @@ export default function CommitteesSection({ onOpenDossier }) {
     };
   }, [next]);
 
-  // Touch and Mouse drag gesture to spin the cylinder freely
+  // Touch and Mouse drag gesture to spin the cylinder freely without breaking vertical scroll
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
 
     let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastTime = 0;
+    let velocityX = 0;
     let startAngle = 0;
     let isPointerDown = false;
+    let gestureAxis = null; // 'x' | 'y' | null
+    let activePointerType = null; // 'touch' | 'mouse'
+    let lastTouchTime = 0;
     let resumeTimeout = null;
 
     const handlePause = () => {
@@ -211,43 +182,96 @@ export default function CommitteesSection({ onOpenDossier }) {
       }, 3200);
     };
 
-    const onDragStart = (clientX) => {
+    const onPointerEnter = (e) => {
+      if (e.pointerType === 'mouse') handlePause();
+    };
+
+    const onPointerLeave = (e) => {
+      if (e.pointerType === 'mouse') handleResume();
+    };
+
+    const beginDrag = (clientX, clientY, type) => {
       handlePause();
       startX = clientX;
+      startY = clientY;
+      lastX = clientX;
+      lastTime = performance.now();
+      velocityX = 0;
       startAngle = cylinderState.current.angle;
       isPointerDown = true;
+      activePointerType = type;
+      gestureAxis = type === 'mouse' ? 'x' : null;
       isDraggingRef.current = false;
+      dragSuppressClickUntilRef.current = 0;
       stopTween();
     };
 
-    const onDragMove = (clientX) => {
+    const moveDrag = (clientX, clientY, e) => {
       if (!isPointerDown) return;
       const diffX = clientX - startX;
+      const diffY = clientY - startY;
+
+      if (gestureAxis === null) {
+        if (Math.abs(diffX) < 8 && Math.abs(diffY) < 8) return;
+        gestureAxis = Math.abs(diffX) >= Math.abs(diffY) ? 'x' : 'y';
+      }
+
+      if (gestureAxis === 'y') {
+        // Vertical scroll intent: release carousel drag immediately
+        isPointerDown = false;
+        isDraggingRef.current = false;
+        activePointerType = null;
+        handleResume();
+        return;
+      }
+
+      if (e && e.cancelable) {
+        e.preventDefault();
+      }
+
       if (Math.abs(diffX) > 6) {
         isDraggingRef.current = true;
       }
-      const dragSensitivity = window.innerWidth < 768 ? 220 : 340;
+
+      const now = performance.now();
+      const dt = Math.max(now - lastTime, 1);
+      velocityX = (clientX - lastX) / dt;
+      lastX = clientX;
+      lastTime = now;
+
+      const dragSensitivity = window.innerWidth < 768 ? 200 : 320;
       const deltaAngle = (diffX / dragSensitivity) * anglePerItem;
       cylinderState.current.angle = startAngle + deltaAngle;
       renderCylinder(cylinderState.current.angle);
     };
 
-    const onDragEnd = (clientX) => {
+    const finishDrag = (clientX, cancelled = false) => {
       if (!isPointerDown) return;
+      const wasHorizontal = gestureAxis === 'x';
+      const didDrag = isDraggingRef.current;
       isPointerDown = false;
-      const diffX = clientX - startX;
+      gestureAxis = null;
+      activePointerType = null;
 
-      setTimeout(() => {
-        isDraggingRef.current = false;
-      }, 80);
+      if (didDrag && wasHorizontal) {
+        dragSuppressClickUntilRef.current = performance.now() + 360;
+      }
+      isDraggingRef.current = false;
 
-      if (Math.abs(diffX) > 30) {
-        if (diffX < 0) {
-          next();
+      if (wasHorizontal && !cancelled) {
+        const diffX = clientX - startX;
+        const startStep = Math.round(-startAngle / anglePerItem);
+        const draggedStep = Math.round(-cylinderState.current.angle / anglePerItem);
+
+        if (draggedStep !== startStep) {
+          rotateToStep(draggedStep, true);
+        } else if (Math.abs(diffX) > 28 || Math.abs(velocityX) > 0.35) {
+          if (diffX < 0 || velocityX < -0.35) next();
+          else prev();
         } else {
-          prev();
+          rotateToStep(startStep, true);
         }
-      } else {
+      } else if (wasHorizontal) {
         const nearestStep = Math.round(-cylinderState.current.angle / anglePerItem);
         rotateToStep(nearestStep, true);
       }
@@ -255,32 +279,76 @@ export default function CommitteesSection({ onOpenDossier }) {
       handleResume();
     };
 
-    const onTouchStart = (e) => onDragStart(e.touches[0].clientX);
-    const onTouchMove = (e) => onDragMove(e.touches[0].clientX);
-    const onTouchEnd = (e) => onDragEnd(e.changedTouches[0].clientX);
-    const onMouseDown = (e) => onDragStart(e.clientX);
-    const onMouseMove = (e) => {
-      if (isPointerDown) onDragMove(e.clientX);
-    };
-    const onMouseUp = (e) => {
-      if (isPointerDown) onDragEnd(e.clientX);
+    const onTouchStart = (e) => {
+      if (e.touches.length !== 1) {
+        if (isPointerDown && activePointerType === 'touch') {
+          finishDrag(lastX, true);
+        }
+        return;
+      }
+      lastTouchTime = performance.now();
+      const t = e.touches[0];
+      beginDrag(t.clientX, t.clientY, 'touch');
     };
 
-    stage.addEventListener('mouseenter', handlePause);
-    stage.addEventListener('mouseleave', handleResume);
+    const onTouchMove = (e) => {
+      if (!isPointerDown || activePointerType !== 'touch') return;
+      if (e.touches.length !== 1) {
+        finishDrag(lastX, true);
+        return;
+      }
+      lastTouchTime = performance.now();
+      const t = e.touches[0];
+      moveDrag(t.clientX, t.clientY, e);
+    };
+
+    const onTouchEnd = (e) => {
+      if (!isPointerDown || activePointerType !== 'touch') return;
+      lastTouchTime = performance.now();
+      const t = e.changedTouches[0];
+      finishDrag(t ? t.clientX : lastX, false);
+    };
+
+    const onTouchCancel = () => {
+      if (!isPointerDown || activePointerType !== 'touch') return;
+      finishDrag(lastX, true);
+    };
+
+    const onMouseDown = (e) => {
+      if (e.button !== 0) return;
+      if (performance.now() - lastTouchTime < 500) return;
+      beginDrag(e.clientX, e.clientY, 'mouse');
+    };
+
+    const onMouseMove = (e) => {
+      if (isPointerDown && activePointerType === 'mouse') {
+        moveDrag(e.clientX, e.clientY, e);
+      }
+    };
+
+    const onMouseUp = (e) => {
+      if (isPointerDown && activePointerType === 'mouse') {
+        finishDrag(e.clientX, false);
+      }
+    };
+
+    stage.addEventListener('pointerenter', onPointerEnter);
+    stage.addEventListener('pointerleave', onPointerLeave);
     stage.addEventListener('touchstart', onTouchStart, { passive: true });
-    stage.addEventListener('touchmove', onTouchMove, { passive: true });
+    stage.addEventListener('touchmove', onTouchMove, { passive: false });
     stage.addEventListener('touchend', onTouchEnd, { passive: true });
+    stage.addEventListener('touchcancel', onTouchCancel, { passive: true });
     stage.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
 
     return () => {
-      stage.removeEventListener('mouseenter', handlePause);
-      stage.removeEventListener('mouseleave', handleResume);
+      stage.removeEventListener('pointerenter', onPointerEnter);
+      stage.removeEventListener('pointerleave', onPointerLeave);
       stage.removeEventListener('touchstart', onTouchStart);
       stage.removeEventListener('touchmove', onTouchMove);
       stage.removeEventListener('touchend', onTouchEnd);
+      stage.removeEventListener('touchcancel', onTouchCancel);
       stage.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -347,7 +415,7 @@ export default function CommitteesSection({ onOpenDossier }) {
                   tabIndex={0}
                   aria-label={`View ${comm.code}, ${comm.name}`}
                   onClick={() => {
-                    if (isDraggingRef.current) return;
+                    if (isDraggingRef.current || performance.now() < dragSuppressClickUntilRef.current) return;
                     activateCard(idx);
                   }}
                   onKeyDown={(e) => {
@@ -359,38 +427,17 @@ export default function CommitteesSection({ onOpenDossier }) {
                 >
                   <div className="team-poster-frame">
                     <div className="team-poster__photo-wrapper">
-                      <div className="team-poster__photo committee-poster__bg" aria-hidden="true" />
-                      <div
-                        className="committee-poster__svg-overlay"
-                        dangerouslySetInnerHTML={{ __html: getCommitteeSvgArtwork(comm.code) }}
+                      <img
+                        src={comm.image}
+                        alt={`${comm.code} — ${comm.name}`}
+                        className="team-poster__photo committee-poster__photo"
+                        loading="lazy"
+                        decoding="async"
+                        width="300"
+                        height="400"
+                        draggable="false"
                       />
-                      <div className="team-poster__overlay-vignette"></div>
-                      <div className="team-poster__overlay-grad"></div>
                     </div>
-
-                    <div className="team-poster__topbar">
-                      <span className="team-poster__hashtag">{comm.tagline}</span>
-                    </div>
-
-                    <div className="team-poster__giant-text" aria-hidden="true">
-                      {comm.posterTitle.split('\n').map((line, lIdx) => (
-                        <span key={lIdx} className="team-poster__giant-line">
-                          {line}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="team-poster__footer">
-                      <div className="team-poster__title-group">
-                        <h3 className="team-poster__name">{comm.code}</h3>
-                        <p className="team-poster__role">{comm.name}</p>
-                      </div>
-
-                      <div className="team-poster__emblem">
-                        <LaurelEmblem />
-                      </div>
-                    </div>
-
                     <div className="team-poster__sheen" aria-hidden="true"></div>
                   </div>
                 </div>

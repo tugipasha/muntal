@@ -1,15 +1,21 @@
 // MUNTAL Model United Nations — Application Track Configurations & Field Schemas
 import { SHEETS_MAPPING } from './api.js';
+import { COMMITTEES } from './committees-data.js';
 
 export const COMMITTEE_OPTIONS = [
   { value: '', label: 'Select a committee...' },
-  { value: 'DISEC', label: '01 DISEC — Disarmament & International Security' },
-  { value: 'WHO', label: '02 WHO — World Health Organization' },
-  { value: 'UNSC', label: '03 UNSC — United Nations Security Council' },
-  { value: 'UNHRC', label: '04 UNHRC — Human Rights Council' },
-  { value: 'ECOFIN', label: '05 ECOFIN — Economic & Financial Affairs' },
-  { value: 'NATO-NAC', label: '06 NATO-NAC — North Atlantic Council' },
-  { value: 'JCC', label: '07 JCC — Joint Crisis Cabinet: 1962 Cuban Missile' }
+  ...COMMITTEES.map((comm) => ({
+    value: comm.code,
+    label: `${comm.num} ${comm.code} — ${comm.name}`,
+  })),
+];
+
+export const CHAIRBOARD_ROLE_OPTIONS = [
+  { value: '', label: 'Select preferred bureau role...' },
+  { value: 'Chair', label: 'Committee Chair' },
+  { value: 'Co-Chair', label: 'Co-Chair' },
+  { value: 'Vice Chair', label: 'Vice Chair' },
+  { value: 'Crisis Director', label: 'Crisis Director / Backroom' },
 ];
 
 export const GRADE_OPTIONS = [
@@ -115,11 +121,11 @@ export const TRACK_CONFIGS = {
     ]
   },
 
-  chairboard: {
-    id: 'chairboard',
+  delegation: {
+    id: 'delegation',
     application_type: 'delegation',
     title: 'Delegation Application',
-    tag: '02 — ACADEMIC & DELEGATIONS',
+    tag: '02 — INSTITUTIONAL DELEGATIONS',
     sheetName: SHEETS_MAPPING.delegation,
     totalSteps: 3,
     steps: [
@@ -166,16 +172,16 @@ export const TRACK_CONFIGS = {
         fields: [
           { 
             id: 'experiences', 
-            label: 'Experiences (Head Delegate / Chairing)', 
+            label: 'Experiences (Head Delegate)', 
             type: 'textarea', 
-            placeholder: 'Summarize past head delegate duties, chairing roles, or crisis simulations led...', 
+            placeholder: 'Summarize past head delegate duties, awards, or delegation leadership experience...', 
             required: true 
           },
           { 
             id: 'additional_info', 
             label: 'Additional Info (Optional)', 
             type: 'textarea', 
-            placeholder: 'Special delegation notes, size, or institutional requests...', 
+            placeholder: 'Special delegation notes, size, school name, or institutional requests...', 
             required: false 
           },
           { 
@@ -190,11 +196,102 @@ export const TRACK_CONFIGS = {
     ]
   },
 
+  chairboard: {
+    id: 'chairboard',
+    application_type: 'chairboard',
+    title: 'Chairboard Application',
+    tag: '03 — ACADEMIC BUREAU',
+    sheetName: SHEETS_MAPPING.chairboard,
+    totalSteps: 3,
+    steps: [
+      {
+        title: 'Bureau Candidate Profile',
+        subtitle: 'Personal credentials and academic affiliation.',
+        fields: [
+          { id: 'full_name', label: 'Full Name', type: 'text', placeholder: 'e.g. Selin Demir', required: true },
+          { id: 'email', label: 'Email Address', type: 'email', placeholder: 'chair@example.com', required: true },
+          { id: 'phone', label: 'Phone Number', type: 'tel', placeholder: '+90 (5XX) XXX XX XX', required: true },
+          { id: 'date_of_birth', label: 'Date of Birth', type: 'date', required: true },
+          { id: 'school_name', label: 'School / University', type: 'text', placeholder: 'e.g. İzmir Atatürk High School', required: true },
+          { id: 'grade_level', label: 'Grade / Year', type: 'select', options: GRADE_OPTIONS, required: true }
+        ]
+      },
+      {
+        title: 'Role & Committee Preferences',
+        subtitle: 'Select your preferred bureau position and ranked committees.',
+        fields: [
+          {
+            id: 'preferred_role',
+            label: 'Preferred Chairboard Role',
+            type: 'select',
+            options: CHAIRBOARD_ROLE_OPTIONS,
+            required: true
+          },
+          {
+            id: 'first_committee_preference',
+            label: 'First Committee Preference',
+            type: 'select',
+            options: COMMITTEE_OPTIONS,
+            required: true
+          },
+          {
+            id: 'second_committee_preference',
+            label: 'Second Committee Preference',
+            type: 'select',
+            options: COMMITTEE_OPTIONS,
+            required: true
+          },
+          {
+            id: 'third_committee_preference',
+            label: 'Third Committee Preference',
+            type: 'select',
+            options: COMMITTEE_OPTIONS,
+            required: true
+          }
+        ]
+      },
+      {
+        title: 'Chairing Experience & Academic Vision',
+        subtitle: 'Past moderation experience, procedural philosophy, and motivation.',
+        fields: [
+          {
+            id: 'experiences',
+            label: 'MUN & Chairing Experiences',
+            type: 'textarea',
+            placeholder: 'List previous chairing, co-chairing, crisis directing, or notable delegate experiences...',
+            required: true
+          },
+          {
+            id: 'chairing_style',
+            label: 'Chairing Style & Crisis Management',
+            type: 'textarea',
+            placeholder: 'How do you maintain academic rigor, balanced floor participation, and fair rules of procedure?',
+            required: true
+          },
+          {
+            id: 'motivation_letter',
+            label: 'Motivation Letter',
+            type: 'textarea',
+            placeholder: 'Why do you wish to join the MUNTAL Chairboard?',
+            required: true
+          },
+          {
+            id: 'references',
+            label: 'References',
+            type: 'textarea',
+            placeholder: 'Former Secretary-Generals, Directors-General, or academic advisors...',
+            required: false
+          }
+        ]
+      }
+    ]
+  },
+
   admin: {
     id: 'admin',
     application_type: 'administrative',
     title: 'Administrative Application',
-    tag: '04 — OPERATIONS & LOGISTICS',
+    tag: '05 — OPERATIONS & LOGISTICS',
     sheetName: SHEETS_MAPPING.administrative,
     totalSteps: 3,
     steps: [
@@ -266,7 +363,7 @@ export const TRACK_CONFIGS = {
     id: 'press',
     application_type: 'press',
     title: 'Press Application',
-    tag: '03 — JOURNALISM & MEDIA',
+    tag: '04 — JOURNALISM & MEDIA',
     sheetName: SHEETS_MAPPING.press,
     totalSteps: 3,
     steps: [

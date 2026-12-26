@@ -7,11 +7,25 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
   useEffect(() => {
     if (isOpen) {
       document.body.classList.add('apply-modal-open');
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'dossier', locked: true } }));
     } else {
       document.body.classList.remove('apply-modal-open');
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'dossier', locked: false } }));
     }
-    return () => document.body.classList.remove('apply-modal-open');
+    return () => {
+      document.body.classList.remove('apply-modal-open');
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'dossier', locked: false } }));
+    };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -61,10 +75,6 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
 
             <div className="dossier__specs">
               <div className="dossier__spec-item">
-                <span className="dossier__spec-label">Chamber Room</span>
-                <span className="dossier__spec-val">{comm.room}</span>
-              </div>
-              <div className="dossier__spec-item">
                 <span className="dossier__spec-label">Delegation Quota</span>
                 <span className="dossier__spec-val">{comm.delegates}</span>
               </div>
@@ -79,11 +89,10 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
             </div>
 
             <div className="dossier__topics">
-              <h3 className="dossier__section-subtitle">Official Agenda Topics — Annual Session</h3>
+              <h3 className="dossier__section-subtitle">Official Agenda — Annual Session</h3>
 
               {comm.topics?.map((topic, tIdx) => (
                 <div className="dossier__topic-card" key={tIdx}>
-                  <div className="dossier__topic-letter">Topic {topic.letter}</div>
                   <div className="dossier__topic-body">
                     <h4 className="dossier__topic-title">{topic.title}</h4>
                     <p className="dossier__topic-desc">{topic.summary}</p>

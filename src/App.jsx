@@ -26,7 +26,6 @@ function DeferredSection({ id, minHeight = '90vh', children }) {
     }
 
     const mountNow = () => setMounted(true);
-    const isLetters = id === 'letters';
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -34,18 +33,28 @@ function DeferredSection({ id, minHeight = '90vh', children }) {
           mountNow();
         }
       },
-      { rootMargin: isLetters ? '0px 0px' : '900px 0px', threshold: isLetters ? 0.01 : 0 }
+      { rootMargin: '1600px 0px', threshold: 0 }
     );
     observer.observe(el);
 
-    const onEarlyScroll = () => {
-      if (window.scrollY > 2) {
+    let idleId = null;
+    let fallbackTimer = null;
+    const delayMs = id === 'letters' ? 250 : id === 'committees' ? 500 : id === 'team' ? 750 : 950;
+    if (typeof window.requestIdleCallback === 'function') {
+      fallbackTimer = setTimeout(() => {
+        idleId = window.requestIdleCallback(
+          () => {
+            observer.disconnect();
+            mountNow();
+          },
+          { timeout: 1000 }
+        );
+      }, delayMs);
+    } else {
+      fallbackTimer = setTimeout(() => {
         observer.disconnect();
         mountNow();
-      }
-    };
-    if (isLetters) {
-      window.addEventListener('scroll', onEarlyScroll, { passive: true, once: true });
+      }, delayMs);
     }
 
     const handleReveal = (e) => {
@@ -65,7 +74,10 @@ function DeferredSection({ id, minHeight = '90vh', children }) {
 
     return () => {
       observer.disconnect();
-      if (isLetters) window.removeEventListener('scroll', onEarlyScroll);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
       window.removeEventListener('muntal:reveal', handleReveal);
       window.removeEventListener('hashchange', handleHashJump);
     };
@@ -94,7 +106,7 @@ export default function App() {
   });
 
   const lenisRef = useRef(null);
-  const externalScrollLockRef = useRef(false);
+  const lockSourcesRef = useRef(new Set());
 
   const [dossierState, setDossierState] = useState({
     isOpen: false,
@@ -153,28 +165,18 @@ export default function App() {
       lastTime = now;
     };
 
-    const prefersReducedMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    let lenis = null;
-    if (!prefersReducedMotion) {
-      lenis = new Lenis({
-        autoRaf: true,
-        lerp: 0.085,
-        smoothWheel: true,
-        wheelMultiplier: 0.95,
-        touchMultiplier: 1.15,
-      });
-      lenisRef.current = lenis;
-      lenis.on('scroll', ({ scroll, velocity }) => {
-        updateScrollState(scroll, velocity);
-      });
-    }
-
-    const handleNativeScroll = () => {
-      updateScrollState();
-    };
+    const lenis = new Lenis({
+      autoRaf: true,
+      lerp: 0.065,
+      smoothWheel: true,
+      syncTouch: false,
+      wheelMultiplier: 0.9,
+      touchMultiplier: 1.0,
+    });
+    lenisRef.current = lenis;
+    lenis.on('scroll', ({ scroll, velocity }) => {
+      updateScrollState(scroll, velocity);
+    });
 
     const handleResize = () => {
       measureLayout();
@@ -195,61 +197,74 @@ export default function App() {
         measureLayout();
         lenis?.resize();
 
-        if (lenis) {
-          lenis.scrollTo(el, {
-            duration: immediate ? 0 : 1.15,
-            immediate,
-          });
-        } else {
-          el.scrollIntoView({ behavior: immediate || prefersReducedMotion ? 'auto' : 'smooth' });
-        }
+        lenis.scrollTo(el, {
+          duration: immediate ? 0 : 1.15,
+          immediate,
+        });
       });
     };
 
-    const handleScrollLock = (e) => {
-      const locked = Boolean(e?.detail?.locked);
-      externalScrollLockRef.current = locked;
+    const applyScrollLockState = () => {
+      const shouldLock = lockSourcesRef.current.size > 0;
+      document.documentElement.classList.toggle('is-scroll-locked', shouldLock);
+      document.body.classList.toggle('is-scroll-locked', shouldLock);
+      document.body.style.overflow = shouldLock ? 'hidden' : '';
       if (!lenis) return;
-      if (locked) lenis.stop();
+      if (shouldLock) lenis.stop();
       else lenis.start();
     };
 
+    const handleScrollLock = (e) => {
+      const source = e?.detail?.source || 'external';
+      const locked = Boolean(e?.detail?.locked);
+      if (locked) lockSourcesRef.current.add(source);
+      else lockSourcesRef.current.delete(source);
+      applyScrollLockState();
+    };
+
+    let resizeRaf = null;
     let resizeObserver = null;
     if (typeof ResizeObserver === 'function') {
       resizeObserver = new ResizeObserver(() => {
-        measureLayout();
-        lenis?.resize();
+        if (resizeRaf) return;
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = null;
+          measureLayout();
+          lenis?.resize();
+        });
       });
       resizeObserver.observe(document.documentElement);
     }
 
     measureLayout();
     updateScrollState();
-    window.addEventListener('scroll', handleNativeScroll, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener('muntal:scrollTo', handleScrollTo);
     window.addEventListener('muntal:scrollLock', handleScrollLock);
 
     return () => {
-      window.removeEventListener('scroll', handleNativeScroll);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       window.removeEventListener('resize', handleResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
       window.removeEventListener('muntal:scrollTo', handleScrollTo);
       window.removeEventListener('muntal:scrollLock', handleScrollLock);
+      document.documentElement.classList.remove('is-scroll-locked');
+      document.body.classList.remove('is-scroll-locked');
+      document.body.style.overflow = '';
       resizeObserver?.disconnect();
       lenis?.destroy();
       lenisRef.current = null;
     };
   }, []);
 
-  // Pause Lenis while modals are open so background never drifts
+  // Pause Lenis and lock background while modals are open so background never drifts
   useEffect(() => {
-    const lenis = lenisRef.current;
-    if (!lenis) return;
-    if (dossierState.isOpen || applyState.isOpen || externalScrollLockRef.current) {
-      lenis.stop();
-    } else {
-      lenis.start();
-    }
+    const sync = (source, locked) => {
+      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source, locked } }));
+    };
+    sync('dossier', dossierState.isOpen);
+    sync('apply', applyState.isOpen);
   }, [dossierState.isOpen, applyState.isOpen]);
 
   const handleOpenDossier = useCallback((index) => {
