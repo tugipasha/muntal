@@ -19,14 +19,17 @@ function clampStr(value, maxLength = MAX_SHORT_TEXT) {
   return value.trim().slice(0, maxLength);
 }
 
+const DEFAULT_SUPABASE_URL = 'https://bqepkzshsmckmrxkzvxp.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_KetxO9-KVANS3QTOVrJxwQ_JGjWgcd0';
+
 const SUPABASE_URL_RAW =
-  typeof import.meta !== 'undefined' && import.meta.env
+  (typeof import.meta !== 'undefined' && import.meta.env
     ? String(import.meta.env.VITE_SUPABASE_URL || '').trim()
-    : '';
+    : '') || DEFAULT_SUPABASE_URL;
 const SUPABASE_ANON_KEY =
-  typeof import.meta !== 'undefined' && import.meta.env
+  (typeof import.meta !== 'undefined' && import.meta.env
     ? String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
-    : '';
+    : '') || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
 function getValidatedSupabaseEndpoint() {
   if (!SUPABASE_URL_RAW || !SUPABASE_ANON_KEY) {
