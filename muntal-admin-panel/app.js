@@ -1277,6 +1277,18 @@ function applyMailTemplate(templateKey) {
   el.mailBody.value = tpl.body;
 }
 
+function getDevicePlatform() {
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'android';
+  if (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  ) {
+    return 'ios';
+  }
+  return 'desktop';
+}
+
 function buildGmailComposeUrl(bccList, subject, body) {
   const params = new URLSearchParams({
     view: 'cm',
@@ -1288,6 +1300,59 @@ function buildGmailComposeUrl(bccList, subject, body) {
   return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
+function buildGmailAppQuery(bccList, subject, body) {
+  const bccStr = bccList.map((e) => encodeURIComponent(e)).join(',');
+  const parts = [`bcc=${bccStr}`, `subject=${encodeURIComponent(subject)}`];
+  if (body) parts.push(`body=${encodeURIComponent(body)}`);
+  return parts.join('&');
+}
+
+function buildGmailIosAppUrl(bccList, subject, body) {
+  return `googlegmail:///co?${buildGmailAppQuery(bccList, subject, body)}`;
+}
+
+function buildGmailAndroidIntentUrl(bccList, subject, body, fallbackWebUrl) {
+  const query = buildGmailAppQuery(bccList, subject, body);
+  return `intent://co?${query}#Intent;scheme=googlegmail;package=com.google.android.gm;S.browser_fallback_url=${encodeURIComponent(fallbackWebUrl)};end`;
+}
+
+function openGmailIosWithFallback(appUrl, fallbackWebUrl) {
+  let didLeave = false;
+  let timerId = null;
+
+  const cleanup = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', onLeave);
+    window.removeEventListener('blur', onLeave);
+  };
+
+  const onLeave = () => {
+    didLeave = true;
+    cleanup();
+  };
+
+  const onVisibility = () => {
+    if (document.hidden) onLeave();
+  };
+
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onLeave, { once: true });
+  window.addEventListener('blur', onLeave, { once: true });
+
+  timerId = window.setTimeout(() => {
+    cleanup();
+    if (!didLeave && !document.hidden) {
+      window.location.href = fallbackWebUrl;
+    }
+  }, 1200);
+
+  window.location.href = appUrl;
+}
+
 function buildMailtoUrl(bccList, subject, body) {
   const bccStr = bccList.map((e) => encodeURIComponent(e)).join(',');
   return `mailto:?bcc=${bccStr}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -1297,6 +1362,7 @@ function renderMailModal() {
   const { candidates, invalidCount } = getMailCandidates();
   const selected = candidates.filter((c) => !state.mailExcludedEmails.has(c.normalized));
   const selectedEmails = selected.map((c) => c.email);
+  const platform = getDevicePlatform();
 
   const invalidNote = invalidCount > 0 ? ` · ${invalidCount} geçersiz adres atlandı` : '';
   el.mailRecipientSummary.textContent =
@@ -1360,13 +1426,19 @@ function renderMailModal() {
     const startIdx = i + 1;
     const endIdx = i + batch.length;
 
-    const gmailUrl = buildGmailComposeUrl(batch, subject, body);
-    const mailtoUrl = buildMailtoUrl(batch, subject, body);
+    const gmailWebFullUrl = buildGmailComposeUrl(batch, subject, body);
+    const mailtoFullUrl = buildMailtoUrl(batch, subject, body);
     const batchUrlTooLong =
-      gmailUrl.length > MAIL_URL_WARN_LENGTH || mailtoUrl.length > MAIL_URL_WARN_LENGTH;
+      gmailWebFullUrl.length > MAIL_URL_WARN_LENGTH || mailtoFullUrl.length > MAIL_URL_WARN_LENGTH;
     if (batchUrlTooLong) {
       anyUrlTooLong = true;
     }
+
+    const safeBody = batchUrlTooLong ? '' : body;
+    const gmailWebUrl = batchUrlTooLong
+      ? buildGmailComposeUrl(batch, subject, '')
+      : gmailWebFullUrl;
+    const mailtoUrl = batchUrlTooLong ? buildMailtoUrl(batch, subject, '') : mailtoFullUrl;
 
     const card = makeEl('div', 'mail-batch-card');
     card.appendChild(
@@ -1375,13 +1447,41 @@ function renderMailModal() {
 
     const actions = makeEl('div', 'mail-batch-card__actions');
 
-    const gmailLink = makeEl('a', 'btn btn--primary btn--sm btn-link', "Gmail'de Aç (BCC)");
-    gmailLink.href = batchUrlTooLong ? buildGmailComposeUrl(batch, subject, '') : gmailUrl;
-    gmailLink.target = '_blank';
-    gmailLink.rel = 'noopener noreferrer';
+    if (platform === 'android') {
+      const appLink = makeEl('a', 'btn btn--primary btn--sm btn-link', 'Gmail Uygulaması (BCC)');
+      appLink.href = buildGmailAndroidIntentUrl(batch, subject, safeBody, gmailWebUrl);
+      appLink.rel = 'noopener noreferrer';
+
+      const webLink = makeEl('a', 'btn btn--secondary btn--sm btn-link', "Web'de Aç");
+      webLink.href = gmailWebUrl;
+      webLink.target = '_blank';
+      webLink.rel = 'noopener noreferrer';
+
+      actions.append(appLink, webLink);
+    } else if (platform === 'ios') {
+      const appBtn = makeEl('button', 'btn btn--primary btn--sm', 'Gmail Uygulaması (BCC)');
+      appBtn.type = 'button';
+      appBtn.addEventListener('click', () => {
+        const iosAppUrl = buildGmailIosAppUrl(batch, subject, safeBody);
+        openGmailIosWithFallback(iosAppUrl, gmailWebUrl);
+      });
+
+      const webLink = makeEl('a', 'btn btn--secondary btn--sm btn-link', "Web'de Aç");
+      webLink.href = gmailWebUrl;
+      webLink.target = '_blank';
+      webLink.rel = 'noopener noreferrer';
+
+      actions.append(appBtn, webLink);
+    } else {
+      const gmailLink = makeEl('a', 'btn btn--primary btn--sm btn-link', "Gmail'de Aç (BCC)");
+      gmailLink.href = gmailWebUrl;
+      gmailLink.target = '_blank';
+      gmailLink.rel = 'noopener noreferrer';
+      actions.appendChild(gmailLink);
+    }
 
     const mailtoLink = makeEl('a', 'btn btn--secondary btn--sm btn-link', 'Mail Uygulaması (BCC)');
-    mailtoLink.href = batchUrlTooLong ? buildMailtoUrl(batch, subject, '') : mailtoUrl;
+    mailtoLink.href = mailtoUrl;
 
     const copyBtn = makeEl('button', 'btn btn--secondary btn--sm', 'Bu Grubu Kopyala');
     copyBtn.type = 'button';
@@ -1389,7 +1489,7 @@ function renderMailModal() {
       copyTextToClipboard(batch.join(', '), `Grup ${groupNum} e-postaları kopyalandı (${batch.length} kişi).`)
     );
 
-    actions.append(gmailLink, mailtoLink, copyBtn);
+    actions.append(mailtoLink, copyBtn);
     card.appendChild(actions);
     el.mailBatchesContainer.appendChild(card);
   }
