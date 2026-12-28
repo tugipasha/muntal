@@ -1,5 +1,4 @@
 // MUNTAL Model United Nations — Application Track Configurations & Field Schemas
-import { SHEETS_MAPPING } from './api.js';
 import { COMMITTEES } from './committees-data.js';
 
 export const COMMITTEE_OPTIONS = [
@@ -48,7 +47,6 @@ export const TRACK_CONFIGS = {
     application_type: 'delegate',
     title: 'Delegate Application',
     tag: '01 — GENERAL ASSEMBLY & CRISIS',
-    sheetName: SHEETS_MAPPING.delegate,
     totalSteps: 3,
     steps: [
       {
@@ -126,7 +124,6 @@ export const TRACK_CONFIGS = {
     application_type: 'delegation',
     title: 'Delegation Application',
     tag: '02 — INSTITUTIONAL DELEGATIONS',
-    sheetName: SHEETS_MAPPING.delegation,
     totalSteps: 3,
     steps: [
       {
@@ -201,7 +198,6 @@ export const TRACK_CONFIGS = {
     application_type: 'chairboard',
     title: 'Chairboard Application',
     tag: '03 — ACADEMIC BUREAU',
-    sheetName: SHEETS_MAPPING.chairboard,
     totalSteps: 3,
     steps: [
       {
@@ -292,7 +288,6 @@ export const TRACK_CONFIGS = {
     application_type: 'administrative',
     title: 'Administrative Application',
     tag: '05 — OPERATIONS & LOGISTICS',
-    sheetName: SHEETS_MAPPING.administrative,
     totalSteps: 3,
     steps: [
       {
@@ -364,7 +359,6 @@ export const TRACK_CONFIGS = {
     application_type: 'press',
     title: 'Press Application',
     tag: '04 — JOURNALISM & MEDIA',
-    sheetName: SHEETS_MAPPING.press,
     totalSteps: 3,
     steps: [
       {

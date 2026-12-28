@@ -40,7 +40,8 @@ export default function TeamSection() {
 
       card.classList.toggle('is-active', isCenter);
       card.classList.toggle('is-adjacent', isAdjacent);
-      card.setAttribute('aria-selected', isCenter ? 'true' : 'false');
+      if (isCenter) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
       card.style.pointerEvents = isCenter || isAdjacent ? 'auto' : 'none';
       card.style.visibility = opacity === 0 ? 'hidden' : 'visible';
       card.style.transform = `translate3d(${x}px, 0, ${z}px) rotateY(${rotateY}deg) scale(${scale})`;
@@ -379,12 +380,11 @@ export default function TeamSection() {
       className="section team-section"
       id="team"
       ref={sectionRef}
+      aria-label="Secretariat and Leadership"
       onKeyDown={(e) => {
         if (e.key === 'ArrowLeft') prev();
         else if (e.key === 'ArrowRight') next();
       }}
-      tabIndex={0}
-      style={{ outline: 'none' }}
     >
       <div className="team-editorial-backdrop" aria-hidden="true">
         <div className="team-backdrop-glow"></div>
@@ -414,20 +414,30 @@ export default function TeamSection() {
                     if (isDraggingRef.current || performance.now() < dragSuppressClickUntilRef.current) return;
                     goToIndex(idx);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      goToIndex(idx);
+                    }
+                  }}
                 >
                   <div className="team-poster-frame">
                     <div className="team-poster__photo-wrapper">
                       {shouldLoadImages && (
-                        <img
-                          src={member.image}
-                          alt={`${member.name} — ${member.shortRole}`}
-                          className={`team-poster__photo${member.fit === 'tall-poster' ? ' team-poster__photo--tall-poster' : ''}`}
-                          loading="lazy"
-                          decoding="async"
-                          width="300"
-                          height="400"
-                          draggable="false"
-                        />
+                        <picture className="team-poster__picture">
+                          <source srcSet={member.image.replace(/\.jpe?g$/i, '.avif')} type="image/avif" />
+                          <source srcSet={member.image.replace(/\.jpe?g$/i, '.webp')} type="image/webp" />
+                          <img
+                            src={member.image}
+                            alt={`${member.name} — ${member.shortRole}`}
+                            className={`team-poster__photo${member.fit === 'tall-poster' ? ' team-poster__photo--tall-poster' : ''}`}
+                            loading="lazy"
+                            decoding="async"
+                            width="300"
+                            height="400"
+                            draggable="false"
+                          />
+                        </picture>
                       )}
                     </div>
                     <div className="team-poster__sheen" aria-hidden="true"></div>

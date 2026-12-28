@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none';"
+    />
+    <title>MUNTAL Admin</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./logo.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-area">İçeriğe geç</a>
+
+    <!-- 1. Setup required state (shown when config.js has empty Supabase credentials) -->
+    <main id="view-setup" class="auth-shell" hidden>
+      <section class="auth-card" aria-labelledby="setup-title">
+        <div class="brand-lockup brand-lockup--center">
+          <img class="brand-logo" src="./logo.png" alt="MUNTAL" width="44" height="44" />
+          <div>
+            <p class="brand-eyebrow">MUNTAL SECRETARIAT</p>
+            <h1 id="setup-title" class="auth-title">Bağlantı Ayarlanmadı</h1>
+          </div>
+        </div>
+        <p class="auth-desc">
+          Admin paneli Supabase veritabanına bağlanmaya hazır. Devam etmek için
+          <code>admin/config.js</code> dosyasına Supabase <strong>Project URL</strong> ve
+          <strong>anon public</strong> anahtarını eklemeniz gerekiyor.
+        </p>
+        <div class="setup-note">
+          <strong>Güvenlik notu:</strong> <code>service_role</code> (gizli) anahtarını
+          asla tarayıcı dosyalarına eklemeyin.
+        </div>
+      </section>
+    </main>
+
+    <!-- 2. Login view -->
+    <main id="view-login" class="auth-shell" hidden>
+      <section class="auth-card" aria-labelledby="login-title">
+        <div class="brand-lockup brand-lockup--center">
+          <img class="brand-logo" src="./logo.png" alt="MUNTAL" width="44" height="44" />
+          <div>
+            <p class="brand-eyebrow">MUNTAL SECRETARIAT</p>
+            <h1 id="login-title" class="auth-title">Yönetici Girişi</h1>
+          </div>
+        </div>
+        <p class="auth-desc">
+          Başvuruları görüntülemek ve yönetmek için yetkili yönetici hesabınızla giriş yapın.
+        </p>
+
+        <div id="login-error" class="alert alert--error" role="alert" aria-live="assertive" hidden></div>
+
+        <form id="login-form" class="login-form" novalidate>
+          <div class="field">
+            <label for="login-email" class="field__label">E-posta</label>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              class="input"
+              autocomplete="username"
+              placeholder="ornek@muntal.org"
+              maxlength="200"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="login-password" class="field__label">Şifre</label>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              class="input"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              maxlength="256"
+              required
+            />
+          </div>
+
+          <button id="login-submit" type="submit" class="btn btn--primary btn--block">
+            Giriş Yap
+          </button>
+        </form>
+
+        <p class="auth-footnote">
+          Oturum bilgileri yalnızca bu sekmenin belleğinde tutulur; tarayıcı deposuna kaydedilmez.
+        </p>
+      </section>
+    </main>
+
+    <!-- 3. Dashboard view -->
+    <div id="view-dashboard" class="app-shell" hidden>
+      <header class="topbar">
+        <div class="topbar__inner">
+          <div class="brand-lockup">
+            <img class="brand-logo brand-logo--sm" src="./logo.png" alt="MUNTAL" width="34" height="34" />
+            <div>
+              <p class="brand-eyebrow">MUNTAL</p>
+              <span class="topbar__title">Başvuru Yönetimi</span>
+            </div>
+          </div>
+
+          <div class="topbar__actions">
+            <span id="admin-email-badge" class="admin-pill" aria-label="Giriş yapan yönetici"></span>
+            <button id="btn-refresh" type="button" class="btn btn--secondary btn--sm">
+              Yenile
+            </button>
+            <button id="btn-bulk-mail" type="button" class="btn btn--primary btn--sm">
+              Toplu Mail
+            </button>
+            <button id="btn-logout" type="button" class="btn btn--ghost btn--sm">
+              Çıkış Yap
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-area" class="main-content" tabindex="-1">
+        <!-- Track tabs / counts -->
+        <section class="summary-strip" aria-label="Başvuru türleri">
+          <div id="track-tabs" class="track-tabs" role="tablist" aria-label="Başvuru kategorisi seçin"></div>
+        </section>
+
+        <!-- Toolbar -->
+        <section class="toolbar" aria-label="Arama ve filtreleme">
+          <div class="toolbar__search">
+            <label for="search-input" class="sr-only">Başvurularda ara</label>
+            <input
+              id="search-input"
+              type="search"
+              class="input"
+              placeholder="İsim, e-posta, okul, komite veya cevaplarda ara..."
+              maxlength="120"
+            />
+          </div>
+
+          <div class="toolbar__controls">
+            <label for="status-filter" class="sr-only">Duruma göre filtrele</label>
+            <select id="status-filter" class="select">
+              <option value="all">Tüm durumlar</option>
+              <option value="pending">Bekliyor</option>
+              <option value="reviewing">İnceleniyor</option>
+              <option value="accepted">Kabul</option>
+              <option value="waitlisted">Yedek</option>
+              <option value="rejected">Ret</option>
+            </select>
+
+            <label for="sort-select" class="sr-only">Sıralama</label>
+            <select id="sort-select" class="select">
+              <option value="newest">En yeni</option>
+              <option value="oldest">En eski</option>
+              <option value="name">İsme göre (A–Z)</option>
+            </select>
+          </div>
+        </section>
+
+        <div class="meta-bar">
+          <p id="results-summary" class="meta-bar__text" aria-live="polite"></p>
+          <button id="btn-expand-toggle" type="button" class="link-btn" hidden>
+            Tümünü Aç
+          </button>
+        </div>
+
+        <!-- Inline error banner -->
+        <div id="dashboard-error" class="alert alert--error" role="alert" aria-live="assertive" hidden></div>
+
+        <!-- Loading state -->
+        <div id="loading-state" class="state-card" aria-live="polite" hidden>
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Başvurular yükleniyor...</p>
+        </div>
+
+        <!-- Sections container (one clean heading per application track) -->
+        <div id="sections-container" class="sections-container"></div>
+
+        <!-- Pagination -->
+        <div id="pagination-bar" class="pagination-bar" hidden>
+          <button id="btn-load-more" type="button" class="btn btn--secondary">
+            Daha Fazla Yükle
+          </button>
+        </div>
+      </main>
+    </div>
+
+    <!-- Bulk Mail Modal (privacy-safe BCC batching, zero API keys/passwords) -->
+    <div id="mail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="mail-modal-title" hidden>
+      <div id="mail-modal-backdrop" class="modal__backdrop" aria-hidden="true"></div>
+      <div class="modal__dialog">
+        <div class="modal__header">
+          <div>
+            <p class="brand-eyebrow">GİZLİ KOPYA (BCC)</p>
+            <h2 id="mail-modal-title" class="modal__title">Toplu Mail Hazırla</h2>
+          </div>
+          <button id="btn-mail-close" type="button" class="btn btn--ghost btn--sm" aria-label="Kapat">
+            Kapat ✕
+          </button>
+        </div>
+
+        <div class="modal__body">
+          <div class="mail-filters">
+            <div class="field">
+              <label for="mail-track-select" class="field__label">Kategori</label>
+              <select id="mail-track-select" class="select">
+                <option value="all">Tüm Kategoriler</option>
+                <option value="delegate">Delegate</option>
+                <option value="delegation">Delegation</option>
+                <option value="chairboard">Chairboard</option>
+                <option value="press">Press</option>
+                <option value="administrative">Administrative</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="mail-status-select" class="field__label">Başvuru Durumu</label>
+              <select id="mail-status-select" class="select">
+                <option value="accepted">Kabul</option>
+                <option value="waitlisted">Yedek</option>
+                <option value="rejected">Ret</option>
+                <option value="reviewing">İnceleniyor</option>
+                <option value="pending">Bekliyor</option>
+                <option value="all">Tüm Durumlar</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="mail-template-select" class="field__label">Hazır Şablon</label>
+              <select id="mail-template-select" class="select">
+                <option value="accepted">Kabul Bildirimi (EN)</option>
+                <option value="waitlisted">Yedek Liste (EN)</option>
+                <option value="rejected">Ret Bildirimi (EN)</option>
+                <option value="custom">Boş / Özel Duyuru</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mail-recipient-bar">
+            <p id="mail-recipient-summary" class="mail-recipient-summary" aria-live="polite"></p>
+            <div class="mail-recipient-actions">
+              <button id="btn-mail-toggle-list" type="button" class="link-btn">
+                Alıcıları Gör / Düzenle
+              </button>
+              <button id="btn-mail-copy-all" type="button" class="btn btn--secondary btn--sm">
+                Tüm E-postaları Kopyala
+              </button>
+            </div>
+          </div>
+
+          <div id="mail-recipient-list-wrap" class="mail-recipient-list-wrap" hidden>
+            <div class="mail-recipient-list-head">
+              <button id="btn-mail-select-all" type="button" class="link-btn">Tümünü Seç</button>
+              <button id="btn-mail-clear-all" type="button" class="link-btn">Hiçbirini Seçme</button>
+            </div>
+            <div id="mail-recipient-list" class="mail-recipient-list"></div>
+          </div>
+
+          <div class="field">
+            <div class="field-row-between">
+              <label for="mail-subject" class="field__label">Konu (Subject)</label>
+              <button id="btn-mail-copy-subject" type="button" class="link-btn">Konuyu Kopyala</button>
+            </div>
+            <input
+              id="mail-subject"
+              type="text"
+              class="input"
+              maxlength="200"
+              placeholder="Örn: MUNTAL27 — Application Result"
+            />
+          </div>
+
+          <div class="field">
+            <div class="field-row-between">
+              <label for="mail-body" class="field__label">Mesaj</label>
+              <button id="btn-mail-copy-body" type="button" class="link-btn">Mesajı Kopyala</button>
+            </div>
+            <textarea
+              id="mail-body"
+              class="textarea textarea--lg"
+              maxlength="8000"
+              placeholder="Göndermek istediğiniz mesajı yazın..."
+            ></textarea>
+          </div>
+
+          <div id="mail-length-warning" class="mail-note mail-note--warn" hidden>
+            Mesaj uzun olduğu için Gmail/mail bağlantısı tarayıcı tarafından kısaltılabilir. Bu durumda
+            önce <strong>Gmail'de Aç</strong> ile BCC alıcılarını açıp ardından <strong>Konuyu Kopyala</strong> ve
+            <strong>Mesajı Kopyala</strong> butonlarıyla metni yapıştırmanız en güvenilir yoldur.
+          </div>
+
+          <div class="mail-batches">
+            <div class="mail-batches__head">
+              <h3 class="mail-batches__title">Gönderim Grupları (BCC — 40 kişilik güvenli paketler)</h3>
+              <p class="mail-batches__hint">
+                Tüm adresler <strong>Gizli Kopya (BCC)</strong> alanına eklenir; alıcılar birbirinin mailini göremez.
+              </p>
+            </div>
+            <div id="mail-batches-container" class="mail-batches-container"></div>
+          </div>
+
+          <p class="mail-note">
+            <strong>Bilgi:</strong> Ücretsiz Gmail hesaplarında günlük yaklaşık 500 alıcı limiti vardır.
+            Yüklü olan başvurular üzerinden alıcı listesi oluşturulur; 100'den fazla kayıt varsa önce
+            alttaki <em>Daha Fazla Yükle</em> ile tümünü yükleyin.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-blocking toast message -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="./config.js" defer></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

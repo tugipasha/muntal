@@ -12,11 +12,14 @@ export default function CommitteesSection({ onOpenDossier }) {
   const stageRef = useRef(null);
   const trackRef = useRef(null);
   const cylinderState = useRef({ angle: -2 * (360 / total) });
+  const currentStepRef = useRef(2);
   const tweenRafRef = useRef(null);
   const dragSuppressClickUntilRef = useRef(0);
   const isInteractingRef = useRef(false);
   const isDraggingRef = useRef(false);
   const autoRotateTimerRef = useRef(null);
+  const onOpenDossierRef = useRef(onOpenDossier);
+  onOpenDossierRef.current = onOpenDossier;
 
   const stopTween = useCallback(() => {
     if (tweenRafRef.current) {
@@ -37,20 +40,23 @@ export default function CommitteesSection({ onOpenDossier }) {
       const { x, z, rotateY, scale, opacity, zIndex, isCenter, isAdjacent } =
         computeCommitteeCardLayout(idx, angleDeg, anglePerItem, width);
 
+      const effectiveZ = isCenter ? z + 36 : z - 28;
       card.classList.toggle('is-active', isCenter);
       card.classList.toggle('is-adjacent', isAdjacent);
-      card.setAttribute('aria-selected', isCenter ? 'true' : 'false');
+      if (isCenter) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
       card.style.pointerEvents = isCenter || isAdjacent ? 'auto' : 'none';
       card.style.visibility = opacity === 0 ? 'hidden' : 'visible';
-      card.style.transform = `translate3d(${x}px, 0, ${z}px) rotateY(${rotateY}deg) scale(${scale})`;
+      card.style.transform = `translate3d(${x}px, 0, ${effectiveZ}px) rotateY(${rotateY}deg) scale(${scale})`;
       card.style.opacity = opacity;
-      card.style.zIndex = zIndex;
+      card.style.zIndex = isCenter ? 200 : zIndex;
     });
   }, [anglePerItem]);
 
   // Smooth rotation animation to target step
   const rotateToStep = useCallback((step, animate = true) => {
     const targetAngle = -step * anglePerItem;
+    currentStepRef.current = step;
     setCurrentStep(step);
     stopTween();
 
@@ -70,6 +76,7 @@ export default function CommitteesSection({ onOpenDossier }) {
         } else {
           tweenRafRef.current = null;
           const safeStep = ((step % total) + total) % total;
+          currentStepRef.current = safeStep;
           setCurrentStep(safeStep);
           cylinderState.current.angle = -safeStep * anglePerItem;
           renderCylinder(cylinderState.current.angle);
@@ -164,6 +171,10 @@ export default function CommitteesSection({ onOpenDossier }) {
     let lastTime = 0;
     let velocityX = 0;
     let startAngle = 0;
+    let maxMove = 0;
+    let tapStartTime = 0;
+    let tapTargetCard = null;
+    let wasMidTween = false;
     let isPointerDown = false;
     let gestureAxis = null; // 'x' | 'y' | null
     let activePointerType = null; // 'touch' | 'mouse'
@@ -190,19 +201,53 @@ export default function CommitteesSection({ onOpenDossier }) {
       if (e.pointerType === 'mouse') handleResume();
     };
 
-    const beginDrag = (clientX, clientY, type) => {
+    const findCardIndexFromEvent = (target, clientX, clientY) => {
+      const direct = target?.closest?.('.committees-cylinder-card');
+      if (direct && direct.dataset.index !== undefined) {
+        return Number(direct.dataset.index);
+      }
+      if (typeof clientX === 'number' && typeof clientY === 'number') {
+        const hit = document.elementFromPoint(clientX, clientY)?.closest?.('.committees-cylinder-card');
+        if (hit && hit.dataset.index !== undefined) {
+          return Number(hit.dataset.index);
+        }
+      }
+      return -1;
+    };
+
+    const handleTapCard = (idx) => {
+      if (idx < 0 || idx >= total) return;
+      const baseAngle = idx * anglePerItem;
+      const norm = normalizeAngle(baseAngle + cylinderState.current.angle);
+      if (Math.abs(norm) < anglePerItem * 0.85) {
+        // Always snap cleanly to the tapped committee and open its dossier immediately
+        const normDiff = shortestStepDelta(currentStepRef.current, idx, total);
+        if (normDiff !== 0 || Math.abs(norm) > 0.5) {
+          rotateToStep(idx, false);
+        }
+        onOpenDossierRef.current?.(idx);
+      } else {
+        const normDiff = shortestStepDelta(currentStepRef.current, idx, total);
+        rotateToStep(currentStepRef.current + normDiff, true);
+      }
+    };
+
+    const beginDrag = (clientX, clientY, type, target) => {
       handlePause();
+      wasMidTween = Boolean(tweenRafRef.current);
       startX = clientX;
       startY = clientY;
       lastX = clientX;
-      lastTime = performance.now();
+      tapStartTime = performance.now();
+      lastTime = tapStartTime;
+      maxMove = 0;
+      tapTargetCard = type === 'touch' ? target?.closest?.('.committees-cylinder-card') || null : null;
       velocityX = 0;
       startAngle = cylinderState.current.angle;
       isPointerDown = true;
       activePointerType = type;
       gestureAxis = type === 'mouse' ? 'x' : null;
       isDraggingRef.current = false;
-      dragSuppressClickUntilRef.current = 0;
       stopTween();
     };
 
@@ -210,9 +255,12 @@ export default function CommitteesSection({ onOpenDossier }) {
       if (!isPointerDown) return;
       const diffX = clientX - startX;
       const diffY = clientY - startY;
+      const dist = Math.hypot(diffX, diffY);
+      if (dist > maxMove) maxMove = dist;
 
       if (gestureAxis === null) {
-        if (Math.abs(diffX) < 8 && Math.abs(diffY) < 8) return;
+        // Generous 14px deadzone so natural thumb wobble never cancels a tap
+        if (Math.abs(diffX) < 14 && Math.abs(diffY) < 14) return;
         gestureAxis = Math.abs(diffX) >= Math.abs(diffY) ? 'x' : 'y';
       }
 
@@ -221,6 +269,11 @@ export default function CommitteesSection({ onOpenDossier }) {
         isPointerDown = false;
         isDraggingRef.current = false;
         activePointerType = null;
+        tapTargetCard = null;
+        if (wasMidTween) {
+          const nearestStep = Math.round(-cylinderState.current.angle / anglePerItem);
+          rotateToStep(nearestStep, true);
+        }
         handleResume();
         return;
       }
@@ -229,7 +282,7 @@ export default function CommitteesSection({ onOpenDossier }) {
         e.preventDefault();
       }
 
-      if (Math.abs(diffX) > 6) {
+      if (Math.abs(diffX) > 14) {
         isDraggingRef.current = true;
       }
 
@@ -245,13 +298,35 @@ export default function CommitteesSection({ onOpenDossier }) {
       renderCylinder(cylinderState.current.angle);
     };
 
-    const finishDrag = (clientX, cancelled = false) => {
+    const finishDrag = (clientX, clientY, cancelled = false, pointerType = activePointerType) => {
       if (!isPointerDown) return;
       const wasHorizontal = gestureAxis === 'x';
       const didDrag = isDraggingRef.current;
+      const elapsed = performance.now() - tapStartTime;
+      const savedCard = tapTargetCard;
+      const savedMaxMove = maxMove;
+      const savedWasMidTween = wasMidTween;
+
       isPointerDown = false;
       gestureAxis = null;
       activePointerType = null;
+      tapTargetCard = null;
+      wasMidTween = false;
+
+      // Direct, instant tap handling on touch devices (never rely on flaky synthetic click over 3D CSS)
+      if (pointerType === 'touch' && !cancelled && !didDrag && savedMaxMove <= 14 && elapsed < 650) {
+        const tappedIdx = findCardIndexFromEvent(savedCard, clientX, clientY);
+        isDraggingRef.current = false;
+        dragSuppressClickUntilRef.current = performance.now() + 500;
+        if (tappedIdx >= 0) {
+          handleTapCard(tappedIdx);
+        } else if (savedWasMidTween) {
+          const nearestStep = Math.round(-cylinderState.current.angle / anglePerItem);
+          rotateToStep(nearestStep, true);
+        }
+        handleResume();
+        return;
+      }
 
       if (didDrag && wasHorizontal) {
         dragSuppressClickUntilRef.current = performance.now() + 360;
@@ -266,12 +341,12 @@ export default function CommitteesSection({ onOpenDossier }) {
         if (draggedStep !== startStep) {
           rotateToStep(draggedStep, true);
         } else if (Math.abs(diffX) > 28 || Math.abs(velocityX) > 0.35) {
-          if (diffX < 0 || velocityX < -0.35) next();
-          else prev();
+          if (diffX < 0 || velocityX < -0.35) rotateToStep(currentStepRef.current + 1, true);
+          else rotateToStep(currentStepRef.current - 1, true);
         } else {
           rotateToStep(startStep, true);
         }
-      } else if (wasHorizontal) {
+      } else if (wasHorizontal || savedWasMidTween) {
         const nearestStep = Math.round(-cylinderState.current.angle / anglePerItem);
         rotateToStep(nearestStep, true);
       }
@@ -282,19 +357,19 @@ export default function CommitteesSection({ onOpenDossier }) {
     const onTouchStart = (e) => {
       if (e.touches.length !== 1) {
         if (isPointerDown && activePointerType === 'touch') {
-          finishDrag(lastX, true);
+          finishDrag(lastX, startY, true, 'touch');
         }
         return;
       }
       lastTouchTime = performance.now();
       const t = e.touches[0];
-      beginDrag(t.clientX, t.clientY, 'touch');
+      beginDrag(t.clientX, t.clientY, 'touch', e.target);
     };
 
     const onTouchMove = (e) => {
       if (!isPointerDown || activePointerType !== 'touch') return;
       if (e.touches.length !== 1) {
-        finishDrag(lastX, true);
+        finishDrag(lastX, startY, true, 'touch');
         return;
       }
       lastTouchTime = performance.now();
@@ -306,18 +381,18 @@ export default function CommitteesSection({ onOpenDossier }) {
       if (!isPointerDown || activePointerType !== 'touch') return;
       lastTouchTime = performance.now();
       const t = e.changedTouches[0];
-      finishDrag(t ? t.clientX : lastX, false);
+      finishDrag(t ? t.clientX : lastX, t ? t.clientY : startY, false, 'touch');
     };
 
     const onTouchCancel = () => {
       if (!isPointerDown || activePointerType !== 'touch') return;
-      finishDrag(lastX, true);
+      finishDrag(lastX, startY, true, 'touch');
     };
 
     const onMouseDown = (e) => {
       if (e.button !== 0) return;
       if (performance.now() - lastTouchTime < 500) return;
-      beginDrag(e.clientX, e.clientY, 'mouse');
+      beginDrag(e.clientX, e.clientY, 'mouse', e.target);
     };
 
     const onMouseMove = (e) => {
@@ -328,7 +403,7 @@ export default function CommitteesSection({ onOpenDossier }) {
 
     const onMouseUp = (e) => {
       if (isPointerDown && activePointerType === 'mouse') {
-        finishDrag(e.clientX, false);
+        finishDrag(e.clientX, e.clientY, false, 'mouse');
       }
     };
 
@@ -354,7 +429,7 @@ export default function CommitteesSection({ onOpenDossier }) {
       window.removeEventListener('mouseup', onMouseUp);
       if (resumeTimeout) clearTimeout(resumeTimeout);
     };
-  }, [anglePerItem, next, prev, renderCylinder, rotateToStep, stopTween]);
+  }, [anglePerItem, renderCylinder, rotateToStep, stopTween, total]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -375,7 +450,7 @@ export default function CommitteesSection({ onOpenDossier }) {
   const activateCard = useCallback((idx) => {
     const baseAngle = idx * anglePerItem;
     const norm = normalizeAngle(baseAngle + cylinderState.current.angle);
-    if (Math.abs(norm) < 24) {
+    if (Math.abs(norm) < anglePerItem * 0.85) {
       onOpenDossier && onOpenDossier(idx);
     } else {
       goToIndex(idx);
@@ -387,8 +462,7 @@ export default function CommitteesSection({ onOpenDossier }) {
       className="section committees-section"
       id="committees"
       ref={sectionRef}
-      tabIndex={0}
-      style={{ outline: 'none' }}
+      aria-label="Committees"
     >
       <div className="team-editorial-backdrop" aria-hidden="true">
         <div className="team-backdrop-glow"></div>
@@ -427,16 +501,20 @@ export default function CommitteesSection({ onOpenDossier }) {
                 >
                   <div className="team-poster-frame">
                     <div className="team-poster__photo-wrapper">
-                      <img
-                        src={comm.image}
-                        alt={`${comm.code} — ${comm.name}`}
-                        className="team-poster__photo committee-poster__photo"
-                        loading="lazy"
-                        decoding="async"
-                        width="300"
-                        height="400"
-                        draggable="false"
-                      />
+                      <picture className="team-poster__picture">
+                        <source srcSet={comm.image.replace(/\.jpe?g$/i, '.avif')} type="image/avif" />
+                        <source srcSet={comm.image.replace(/\.jpe?g$/i, '.webp')} type="image/webp" />
+                        <img
+                          src={comm.image}
+                          alt={`${comm.code} — ${comm.name}`}
+                          className="team-poster__photo committee-poster__photo"
+                          loading="lazy"
+                          decoding="async"
+                          width="300"
+                          height="400"
+                          draggable="false"
+                        />
+                      </picture>
                     </div>
                     <div className="team-poster__sheen" aria-hidden="true"></div>
                   </div>

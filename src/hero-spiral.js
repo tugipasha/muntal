@@ -627,17 +627,18 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography, onCard
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onResize, { passive: true });
 
-  window.replayHeroIntro = () => {
+  const replayIntroFn = () => {
     convergenceStart = performance.now();
     convergenceActive = true;
     convergenceNotified = false;
     if (onReplayTypography) onReplayTypography();
     kick();
   };
+  window.replayHeroIntro = replayIntroFn;
 
   const handleKeyDown = (e) => {
-    if ((e.key === 'r' || e.key === 'R') && !e.target.matches('input, textarea')) {
-      window.replayHeroIntro();
+    if ((e.key === 'r' || e.key === 'R') && !e.target.matches('input, textarea, select')) {
+      replayIntroFn();
     }
   };
   window.addEventListener('keydown', handleKeyDown);
@@ -666,6 +667,7 @@ function initCanvas2DSpiral({ heroEl, scrollStateRef, onReplayTypography, onCard
     window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('keydown', handleKeyDown);
+    if (window.replayHeroIntro === replayIntroFn) delete window.replayHeroIntro;
     if (canvas && heroEl.contains(canvas)) heroEl.removeChild(canvas);
   };
 }
@@ -1154,17 +1156,18 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography, onC
   };
   window.addEventListener('resize', onResize, { passive: true });
 
-  window.replayHeroIntro = () => {
+  const replayIntroFn = () => {
     convergenceStart = performance.now() + 250;
     convergenceActive = true;
     convergenceNotified = false;
     if (onReplayTypography) onReplayTypography();
     kickOnDemandRender();
   };
+  window.replayHeroIntro = replayIntroFn;
 
   const handleKeyDown = (e) => {
-    if ((e.key === 'r' || e.key === 'R') && !e.target.matches('input, textarea')) {
-      window.replayHeroIntro();
+    if ((e.key === 'r' || e.key === 'R') && !e.target.matches('input, textarea, select')) {
+      replayIntroFn();
     }
   };
   window.addEventListener('keydown', handleKeyDown);
@@ -1233,6 +1236,7 @@ export function initHeroSpiral({ heroEl, scrollStateRef, onReplayTypography, onC
     window.removeEventListener('scroll', handleScrollRender);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('keydown', handleKeyDown);
+    if (window.replayHeroIntro === replayIntroFn) delete window.replayHeroIntro;
     if (canvas && heroEl.contains(canvas)) {
       heroEl.removeChild(canvas);
     }

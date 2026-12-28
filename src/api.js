@@ -1,188 +1,197 @@
-// MUNTAL — Application payload builders
-// Başvurular Google Apps Script üzerinden Google Sheets'e yazılır.
+// MUNTAL — Normalized application payload builders
+// Legacy Google Sheets / Apps Script integration has been removed.
 
-// Google Sheet sekme adları
-export const SHEETS_MAPPING = {
-  delegate: 'Delegate',
-  delegation: 'Delegation',
-  chairboard: 'Chairboard',
-  administrative: 'Admin',
-  admin: 'Admin',
-  press: 'Press'
-};
+export const ALLOWED_APPLICATION_TYPES = Object.freeze([
+  'delegate',
+  'delegation',
+  'chairboard',
+  'administrative',
+  'press',
+]);
 
-// Google Apps Script Web App (/exec) adresi. .env içindeki VITE_SHEETS_URL ile değiştirilebilir.
-const SHEETS_URL =
-  (import.meta.env && import.meta.env.VITE_SHEETS_URL) ||
-  'https://script.google.com/macros/s/AKfycbwZRc8qgrvuBJidofL5L5lb9mdt7ZPghWZm8rfSJKQxVaxde2Shh8-63krWCrAU0SRI/exec';
+const ALLOWED_TYPE_SET = new Set(ALLOWED_APPLICATION_TYPES);
+
+const MAX_SHORT_TEXT = 200;
+const MAX_LONG_TEXT = 4000;
+
+function clampStr(value, maxLength = MAX_SHORT_TEXT) {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLength);
+}
+
+const SUPABASE_URL_RAW =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? String(import.meta.env.VITE_SUPABASE_URL || '').trim()
+    : '';
+const SUPABASE_ANON_KEY =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
+    : '';
+
+function getValidatedSupabaseEndpoint() {
+  if (!SUPABASE_URL_RAW || !SUPABASE_ANON_KEY) {
+    throw new Error('Applications backend is not configured yet. Please try again shortly.');
+  }
+  let parsed;
+  try {
+    parsed = new URL(SUPABASE_URL_RAW);
+  } catch {
+    throw new Error('Invalid applications endpoint configuration.');
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new Error('Applications endpoint must use HTTPS.');
+  }
+  const basePath = parsed.pathname.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  return `${parsed.origin}${basePath}/rest/v1/applications`;
+}
 
 /**
- * Başvuruyu Google Sheets'e gönderir.
- * text/plain kullanılır: CORS preflight tetiklenmez, Apps Script doPost direkt çalışır.
+ * Submits a normalized application payload directly to Supabase (INSERT-only via RLS).
+ * Uses `Prefer: return=minimal` so anonymous callers never read back stored PII.
  *
- * @param {Object} data - buildApplicationPayload çıktısı
- * @returns {Promise<{success: boolean, message?: string}>}
+ * @param {Object} data - buildApplicationPayload output
+ * @returns {Promise<{success: boolean}>}
  */
 export async function submitApplication(data) {
-  if (!data || typeof data !== 'object') {
-    throw new Error('Invalid payload: data object is required');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Invalid payload: data object is required.');
   }
-  if (!data.application_type) {
-    throw new Error('application_type is required');
+  if (!ALLOWED_TYPE_SET.has(data.application_type)) {
+    throw new Error('Invalid or unsupported application type.');
   }
 
-  let response;
+  const endpoint = getValidatedSupabaseEndpoint();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+  const headers = {
+    'Content-Type': 'application/json',
+    apikey: SUPABASE_ANON_KEY,
+    Prefer: 'return=minimal',
+  };
+  if (SUPABASE_ANON_KEY.split('.').length === 3) {
+    headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+  }
+
   try {
-    response = await fetch(SHEETS_URL, {
+    const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(data)
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: controller.signal,
+      headers,
+      body: JSON.stringify({
+        application_type: data.application_type,
+        payload: data,
+      }),
     });
-  } catch (err) {
-    throw new Error('Network error. Please check your connection and try again.');
-  }
 
-  let result;
-  try {
-    result = await response.json();
-  } catch (err) {
-    throw new Error('Unexpected response from server. Please try again.');
-  }
+    if (!response.ok) {
+      throw new Error('Your application could not be saved. Please check your answers and try again.');
+    }
 
-  if (!response.ok || result.success === false) {
-    throw new Error(result.message || 'Submission could not be completed.');
+    return { success: true };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
+    throw err instanceof Error ? err : new Error('Network error while submitting application.');
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return result;
 }
 
-/**
- * Normalizes Delegate form data to exact Google Sheet column headers:
- * name_surname, email, phone, date_of_birth, school, grade, experiences,
- * first_committee_preference, second_committee_preference, third_committee_preference,
- * motivation_letter, references
- */
-export function buildDelegatePayload(formData) {
+export function buildDelegatePayload(formData = {}) {
   return {
     application_type: 'delegate',
-    name_surname: (formData.name_surname || '').trim(),
-    email: (formData.email || '').trim(),
-    phone: (formData.phone || '').trim(),
-    date_of_birth: (formData.date_of_birth || '').trim(),
-    school: (formData.school || '').trim(),
-    grade: (formData.grade || '').trim(),
-    experiences: (formData.experiences || '').trim(),
-    first_committee_preference: (formData.first_committee_preference || '').trim(),
-    second_committee_preference: (formData.second_committee_preference || '').trim(),
-    third_committee_preference: (formData.third_committee_preference || '').trim(),
-    motivation_letter: (formData.motivation_letter || '').trim(),
-    references: (formData.references || '').trim()
+    name_surname: clampStr(formData.name_surname),
+    email: clampStr(formData.email),
+    phone: clampStr(formData.phone, 50),
+    date_of_birth: clampStr(formData.date_of_birth, 30),
+    school: clampStr(formData.school),
+    grade: clampStr(formData.grade, 60),
+    experiences: clampStr(formData.experiences, MAX_LONG_TEXT),
+    first_committee_preference: clampStr(formData.first_committee_preference, 60),
+    second_committee_preference: clampStr(formData.second_committee_preference, 60),
+    third_committee_preference: clampStr(formData.third_committee_preference, 60),
+    motivation_letter: clampStr(formData.motivation_letter, MAX_LONG_TEXT),
+    references: clampStr(formData.references, MAX_LONG_TEXT),
   };
 }
 
-/**
- * Normalizes Delegation form data to exact Google Sheet column headers:
- * head_delegate_full_name, head_delegate_email, head_delegate_phone,
- * head_delegate_date_of_birth, first_committee_preference, second_committee_preference,
- * third_committee_preference, experiences, additional_info, references
- */
-export function buildDelegationPayload(formData) {
+export function buildDelegationPayload(formData = {}) {
   return {
     application_type: 'delegation',
-    head_delegate_full_name: (formData.head_delegate_full_name || '').trim(),
-    head_delegate_email: (formData.head_delegate_email || '').trim(),
-    head_delegate_phone: (formData.head_delegate_phone || '').trim(),
-    head_delegate_date_of_birth: (formData.head_delegate_date_of_birth || '').trim(),
-    first_committee_preference: (formData.first_committee_preference || '').trim(),
-    second_committee_preference: (formData.second_committee_preference || '').trim(),
-    third_committee_preference: (formData.third_committee_preference || '').trim(),
-    experiences: (formData.experiences || '').trim(),
-    additional_info: (formData.additional_info || '').trim(),
-    references: (formData.references || '').trim()
+    head_delegate_full_name: clampStr(formData.head_delegate_full_name),
+    head_delegate_email: clampStr(formData.head_delegate_email),
+    head_delegate_phone: clampStr(formData.head_delegate_phone, 50),
+    head_delegate_date_of_birth: clampStr(formData.head_delegate_date_of_birth, 30),
+    first_committee_preference: clampStr(formData.first_committee_preference, 60),
+    second_committee_preference: clampStr(formData.second_committee_preference, 60),
+    third_committee_preference: clampStr(formData.third_committee_preference, 60),
+    experiences: clampStr(formData.experiences, MAX_LONG_TEXT),
+    additional_info: clampStr(formData.additional_info, MAX_LONG_TEXT),
+    references: clampStr(formData.references, MAX_LONG_TEXT),
   };
 }
 
-/**
- * Normalizes Administrative form data to exact Google Sheet column headers:
- * full_name, gender, email, phone, date_of_birth, school_name, grade_level,
- * chair_or_delegate_problem_response, can_stay_until_late_hours, experiences,
- * motivation_letter, additional_info
- */
-export function buildAdministrativePayload(formData) {
+export function buildAdministrativePayload(formData = {}) {
   return {
     application_type: 'administrative',
-    full_name: (formData.full_name || '').trim(),
-    gender: (formData.gender || '').trim(),
-    email: (formData.email || '').trim(),
-    phone: (formData.phone || '').trim(),
-    date_of_birth: (formData.date_of_birth || '').trim(),
-    school_name: (formData.school_name || '').trim(),
-    grade_level: (formData.grade_level || '').trim(),
-    chair_or_delegate_problem_response: (formData.chair_or_delegate_problem_response || '').trim(),
-    can_stay_until_late_hours: (formData.can_stay_until_late_hours || '').trim(),
-    experiences: (formData.experiences || '').trim(),
-    motivation_letter: (formData.motivation_letter || '').trim(),
-    additional_info: (formData.additional_info || '').trim()
+    full_name: clampStr(formData.full_name),
+    gender: clampStr(formData.gender, 60),
+    email: clampStr(formData.email),
+    phone: clampStr(formData.phone, 50),
+    date_of_birth: clampStr(formData.date_of_birth, 30),
+    school_name: clampStr(formData.school_name),
+    grade_level: clampStr(formData.grade_level, 60),
+    chair_or_delegate_problem_response: clampStr(formData.chair_or_delegate_problem_response, MAX_LONG_TEXT),
+    can_stay_until_late_hours: clampStr(formData.can_stay_until_late_hours, 120),
+    experiences: clampStr(formData.experiences, MAX_LONG_TEXT),
+    motivation_letter: clampStr(formData.motivation_letter, MAX_LONG_TEXT),
+    additional_info: clampStr(formData.additional_info, MAX_LONG_TEXT),
   };
 }
 
-/**
- * Normalizes Press form data to exact Google Sheet column headers:
- * full_name, gender, email, phone, id_address, birthday, school_name,
- * grade, lens_information, camera_model, past_experiences, reference,
- * additional_info
- */
-export function buildPressPayload(formData) {
+export function buildPressPayload(formData = {}) {
   return {
     application_type: 'press',
-    full_name: (formData.full_name || '').trim(),
-    gender: (formData.gender || '').trim(),
-    email: (formData.email || '').trim(),
-    phone: (formData.phone || '').trim(),
-    id_address: (formData.id_address || '').trim(),
-    birthday: (formData.birthday || '').trim(),
-    school_name: (formData.school_name || '').trim(),
-    grade: (formData.grade || '').trim(),
-    lens_information: (formData.lens_information || '').trim(),
-    camera_model: (formData.camera_model || '').trim(),
-    past_experiences: (formData.past_experiences || '').trim(),
-    reference: (formData.reference || '').trim(),
-    additional_info: (formData.additional_info || '').trim()
+    full_name: clampStr(formData.full_name),
+    gender: clampStr(formData.gender, 60),
+    email: clampStr(formData.email),
+    phone: clampStr(formData.phone, 50),
+    id_address: clampStr(formData.id_address, 100),
+    birthday: clampStr(formData.birthday, 30),
+    school_name: clampStr(formData.school_name),
+    grade: clampStr(formData.grade, 60),
+    lens_information: clampStr(formData.lens_information, MAX_LONG_TEXT),
+    camera_model: clampStr(formData.camera_model),
+    past_experiences: clampStr(formData.past_experiences, MAX_LONG_TEXT),
+    reference: clampStr(formData.reference, MAX_LONG_TEXT),
+    additional_info: clampStr(formData.additional_info, MAX_LONG_TEXT),
   };
 }
 
-/**
- * Normalizes Chairboard form data to structured Google Sheet column headers:
- * full_name, email, phone, date_of_birth, school_name, grade_level,
- * preferred_role, first_committee_preference, second_committee_preference,
- * third_committee_preference, experiences, chairing_style, motivation_letter, references
- */
-export function buildChairboardPayload(formData) {
+export function buildChairboardPayload(formData = {}) {
   return {
     application_type: 'chairboard',
-    full_name: (formData.full_name || '').trim(),
-    email: (formData.email || '').trim(),
-    phone: (formData.phone || '').trim(),
-    date_of_birth: (formData.date_of_birth || '').trim(),
-    school_name: (formData.school_name || '').trim(),
-    grade_level: (formData.grade_level || '').trim(),
-    preferred_role: (formData.preferred_role || '').trim(),
-    first_committee_preference: (formData.first_committee_preference || '').trim(),
-    second_committee_preference: (formData.second_committee_preference || '').trim(),
-    third_committee_preference: (formData.third_committee_preference || '').trim(),
-    experiences: (formData.experiences || '').trim(),
-    chairing_style: (formData.chairing_style || '').trim(),
-    motivation_letter: (formData.motivation_letter || '').trim(),
-    references: (formData.references || '').trim()
+    full_name: clampStr(formData.full_name),
+    email: clampStr(formData.email),
+    phone: clampStr(formData.phone, 50),
+    date_of_birth: clampStr(formData.date_of_birth, 30),
+    school_name: clampStr(formData.school_name),
+    grade_level: clampStr(formData.grade_level, 60),
+    preferred_role: clampStr(formData.preferred_role, 80),
+    first_committee_preference: clampStr(formData.first_committee_preference, 60),
+    second_committee_preference: clampStr(formData.second_committee_preference, 60),
+    third_committee_preference: clampStr(formData.third_committee_preference, 60),
+    experiences: clampStr(formData.experiences, MAX_LONG_TEXT),
+    chairing_style: clampStr(formData.chairing_style, MAX_LONG_TEXT),
+    motivation_letter: clampStr(formData.motivation_letter, MAX_LONG_TEXT),
+    references: clampStr(formData.references, MAX_LONG_TEXT),
   };
 }
 
-/**
- * Central routing function that transforms track form data into the exact Google Sheet row payload
- *
- * @param {string} trackKey - 'delegate' | 'chairboard' | 'delegation' | 'admin' | 'administrative' | 'press'
- * @param {Object} formData - Key-value pair of form field values
- * @returns {Object} Strict Google Sheets payload
- */
 export function buildApplicationPayload(trackKey, formData) {
   switch (trackKey) {
     case 'delegate':

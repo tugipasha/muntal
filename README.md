@@ -1,62 +1,30 @@
 # MUNTAL — Posel United Nations Conference
 
-A dark, architectural React web application for MUNTAL (Model United Nations in Izmir, Türkiye), rewritten in React with Three.js, GSAP, and Lenis smooth scrolling.
+A dark, architectural React web application for MUNTAL (Model United Nations in Izmir, Türkiye), built with React, Vite, custom WebGL/Canvas2D shaders, and Lenis smooth scrolling.
 
 ## Features
 
-- **3D Spiral Gallery Hero**: Curved-tile 3D spiral (75 tiles, 5 revolutions) built with custom `BufferGeometry` and custom GLSL vertex/fragment shaders with navy depth fading.
-- **Lenis Smooth Scroll & Parallax**: Synchronized scroll progress, mouse tilt, and camera descent.
-- **Chapter I — Manifesto**: Editorial statement with GSAP ScrollTrigger reveals.
-- **Chapter II — Committees Architectural Experience**:
-  - Desktop 3D floating monolithic cards (DISEC, WHO, UNSC, UNHRC, ECOFIN) with bespoke procedural SVG artworks and interactive depth perspectives.
-  - Mobile 3D cylindrical ring carousel with touch & mouse drag rotation, step snapping, progress line fill, and active counter.
-  - In-depth Committee Dossier Modal with chamber quotas, simulation styles, official session agendas, background guide download, and direct apply hand-off.
-- **Chapter III — Secretariat & Team Orbit**:
-  - 3D concentric orbit stage featuring interactive member avatar seals along a curved parabolic path with quote and role transitions.
-  - Multi-directional touch swipe, navigation arrows, and keyboard support.
-- **Chapter IV — Multi-Track Applications**:
-  - 4 assembly tracks: Delegate, Delegation (Chairboard), Press, and Admin.
-  - Multi-step application modal with progress meter, field validation, and confidential dossier formatting.
-  - Submissions are POSTed to a Google Apps Script web app that appends rows to Google Sheets (set `VITE_SHEETS_URL`).
-- **Chapter V — Contact & Footer**: Conference dates, venue, and Secretariat contact channels.
+- **3D Spiral Gallery Hero**: Instanced curved-tile spiral with custom WebGL/Canvas2D rendering and smooth post-convergence intro reveal.
+- **Lenis Smooth Scroll & Parallax**: Synchronized scroll progress bar, mouse tilt, and section navigation.
+- **01 — Letter**: Secretary General’s welcome letter.
+- **02 — Committees**: 3D cylindrical carousel showcasing WHO, ECOFIN, SOCHUM, UNODC, UNOOSA, HOR, and JCC with interactive committee dossiers.
+- **03 — Secretariat & Leadership**: 3D cylindrical carousel for the Secretariat team with AVIF/WebP progressive imagery.
+- **04 — Applications**: 5 multi-step application tracks (Delegate, Delegation, Chairboard, Press, Administrative) with validation and normalized payload builders (legacy Google Sheets integration removed ahead of the new admin backend).
 
 ## Development & Build
 
 ```bash
-# Install dependencies
 npm install
-
-# Run dev server (port 3000)
 npm run dev
-
-# Build for production
 npm run build
 ```
 
-## Architecture & Project Structure
+## Structure
 
-```
-├── index.html
-├── package.json
-├── vite.config.js
-├── public/images/
-└── src/
-    ├── main.jsx                     — React root entry point
-    ├── App.jsx                      — Top-level layout and state coordinator
-    ├── components/
-    │   ├── Navbar.jsx               — Header bar & mobile navigation drawer
-    │   ├── Hero.jsx                 — Three.js 3D spiral canvas & render loop
-    │   ├── Manifesto.jsx            — Chapter I editorial section
-    │   ├── CommitteesSection.jsx    — 3D desktop stage & mobile cylinder carousel
-    │   ├── CommitteeDossierModal.jsx— Detailed committee dossier modal
-    │   ├── TeamSection.jsx          — 3D concentric orbit team showcase
-    │   ├── ApplySection.jsx         — Track selection cards
-    │   ├── ApplyModal.jsx           — Multi-step application form & confirmation
-    │   └── ContactFooter.jsx        — Chapter V contact & footer
-    ├── committees-data.js           — Committee records & SVG artworks
-    ├── team.js                      — Secretariat members data
-    ├── apply.js                     — Application track configurations & fields
-    ├── api.js                       — Payload builders & Google Sheets submit
-    ├── shaders.js                   — WebGL vertex & fragment shaders
-    └── styles.css                   — Core styling and chiaroscuro design system
-```
+- `src/App.jsx` — Top-level layout, scroll orchestration, modal state, and SEO origin sync
+- `src/components/` — Hero, Navbar, Letters, CommitteesSection, CommitteeDossierModal, TeamSection, ApplySection, ApplyModal, Footer, ScrollProgressBar, ErrorBoundary
+- `src/committees-data.js` — Committee records
+- `src/team.js` — Secretariat records
+- `src/apply.js` — Application track schemas
+- `src/api.js` — Normalized application payload builders
+- `src/utils/` — Carousel math & modal focus trap utilities

@@ -49,7 +49,7 @@ export default function ApplySection({ onOpenApply }) {
     <section className="section apply-section" id="apply">
       <span id="approach" aria-hidden="true" style={{ position: 'absolute', pointerEvents: 'none' }}></span>
       <div className="section__inner">
-        <p className="section__label reveal-text">Applications — Chapter IV</p>
+        <p className="section__label reveal-text">04 — APPLICATIONS</p>
         <h2 className="section__heading reveal-text">Choose your assembly track.</h2>
         <p className="apply-section__lead reveal-text">
           Applications for MUNTAL are processed under rigorous academic review. Select your designated role below to complete the multi-stage accreditation dossier.
@@ -64,6 +64,7 @@ export default function ApplySection({ onOpenApply }) {
               role="button"
               tabIndex={0}
               id={`card-${track.id}`}
+              aria-label={`Start ${track.title} application`}
               onClick={() => onOpenApply(track.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -83,7 +84,7 @@ export default function ApplySection({ onOpenApply }) {
               </div>
               <div className="apply-card__cta">
                 <span>Start Application</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                   <polyline points="12 5 19 12 12 19"></polyline>
                 </svg>
@@ -93,7 +94,7 @@ export default function ApplySection({ onOpenApply }) {
         </div>
       </div>
 
-      <Footer onOpenApply={onOpenApply} />
+      <Footer />
     </section>
   );
 }

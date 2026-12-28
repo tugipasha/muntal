@@ -1,22 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { COMMITTEES } from '../committees-data.js';
+import { attachFocusTrap } from '../utils/focusTrap.js';
 
 export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, onApplyForCommittee }) {
-  const [downloadQueued, setDownloadQueued] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.classList.add('apply-modal-open');
-      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'dossier', locked: true } }));
-    } else {
-      document.body.classList.remove('apply-modal-open');
-      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'dossier', locked: false } }));
-    }
-    return () => {
-      document.body.classList.remove('apply-modal-open');
-      window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source: 'dossier', locked: false } }));
-    };
-  }, [isOpen]);
+  const cardRef = useRef(null);
+  const closeBtnRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -24,26 +12,24 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    const releaseTrap = attachFocusTrap(cardRef.current, closeBtnRef.current);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      releaseTrap();
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   const comm = COMMITTEES[activeIndex] || COMMITTEES[2];
 
-  const handleDownload = () => {
-    setDownloadQueued(true);
-    setTimeout(() => {
-      setDownloadQueued(false);
-    }, 2200);
-  };
-
   return (
     <div
-      className={`committee-modal is-open`}
+      className="committee-modal is-open"
       id="committee-dossier-modal"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="dossier-title"
       data-lenis-prevent="true"
       onClick={(e) => {
         if (e.target.classList.contains('committee-modal') || e.target.classList.contains('committee-modal__overlay')) {
@@ -51,16 +37,17 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
         }
       }}
     >
-      <div className="committee-modal__overlay"></div>
-      <div className="committee-modal__card" data-lenis-prevent="true">
+      <div className="committee-modal__overlay" aria-hidden="true"></div>
+      <div className="committee-modal__card" ref={cardRef} data-lenis-prevent="true">
         <button
           type="button"
           className="committee-modal__close"
           id="committee-dossier-close"
+          ref={closeBtnRef}
           aria-label="Close dossier"
           onClick={onClose}
         >
-          ✕
+          <span aria-hidden="true">✕</span>
         </button>
         <div id="committee-dossier-content" className="committee-modal__inner" data-lenis-prevent="true">
           <div className="dossier">
@@ -69,7 +56,7 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
                 <span className="dossier__code-badge">{comm.num} — {comm.code}</span>
                 <span className="dossier__cat">{comm.category}</span>
               </div>
-              <h2 className="dossier__title">{comm.name}</h2>
+              <h2 className="dossier__title" id="dossier-title">{comm.name}</h2>
               <p className="dossier__mandate">“{comm.quote}”</p>
             </div>
 
@@ -114,15 +101,16 @@ export default function CommitteeDossierModal({ activeIndex, isOpen, onClose, on
                   }
                 }}
               >
-                Apply For {comm.code} →
+                Apply For {comm.code} <span aria-hidden="true">→</span>
               </a>
               <button
                 type="button"
                 className="dossier__btn dossier__btn--ghost"
                 id="dossier-guide-btn"
-                onClick={handleDownload}
+                disabled
+                aria-disabled="true"
               >
-                {downloadQueued ? '✓ Guide Download Queued' : 'Download Background Guide (PDF)'}
+                Background Guide — Coming Soon
               </button>
             </div>
           </div>

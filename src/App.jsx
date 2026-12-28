@@ -258,13 +258,37 @@ export default function App() {
     };
   }, []);
 
-  // Pause Lenis and lock background while modals are open so background never drifts
+  // Keep canonical and og:url synced with the active origin (SPA-safe)
+  useEffect(() => {
+    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', cleanUrl);
+
+    let ogUrl = document.querySelector('meta[property="og:url"]');
+    if (!ogUrl) {
+      ogUrl = document.createElement('meta');
+      ogUrl.setAttribute('property', 'og:url');
+      document.head.appendChild(ogUrl);
+    }
+    ogUrl.setAttribute('content', cleanUrl);
+  }, []);
+
+  // Pause Lenis and lock background while modals are open (single source of truth)
   useEffect(() => {
     const sync = (source, locked) => {
       window.dispatchEvent(new CustomEvent('muntal:scrollLock', { detail: { source, locked } }));
     };
     sync('dossier', dossierState.isOpen);
     sync('apply', applyState.isOpen);
+    document.body.classList.toggle('apply-modal-open', dossierState.isOpen || applyState.isOpen);
+    return () => {
+      document.body.classList.remove('apply-modal-open');
+    };
   }, [dossierState.isOpen, applyState.isOpen]);
 
   const handleOpenDossier = useCallback((index) => {
@@ -294,12 +318,24 @@ export default function App() {
 
   return (
     <>
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault();
+          const mainEl = document.getElementById('main-content');
+          if (mainEl) mainEl.focus({ preventScroll: true });
+          window.dispatchEvent(new CustomEvent('muntal:scrollTo', { detail: { targetId: 'letters' } }));
+        }}
+      >
+        Skip to content
+      </a>
       <ScrollProgressBar />
       <div className="grain" aria-hidden="true"></div>
 
-      <Navbar onOpenApply={handleOpenApply} />
+      <Navbar />
 
-      <main className="sections-stack">
+      <main className="sections-stack" id="main-content" tabIndex={-1}>
         <Hero scrollStateRef={scrollStateRef} />
         <DeferredSection id="letters" minHeight="85vh">
           <Letters />
