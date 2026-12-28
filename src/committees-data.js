@@ -16,7 +16,7 @@ export const COMMITTEES = [
     description: 'The World Health Organization is the specialized agency responsible for international public health, coordinating responses to global health emergencies and advancing universal medical resilience.',
     quote: 'Public health is not an administrative routine; it is the frontline of human resilience.',
     category: 'Specialized Agency of the United Nations',
-    level: 'Intermediate — High',
+    level: 'Beginner',
     delegates: '20 Delegates',
     crisis: 'Continuous Epidemiological Crisis',
     topics: [
@@ -47,7 +47,7 @@ export const COMMITTEES = [
     description: 'The Economic and Financial Affairs Council addresses international trade, sovereign debt architecture, global financial stability, and sustainable development policy.',
     quote: 'Capital allocation is the true battleground of twenty-first century geopolitical strategy.',
     category: 'Second Committee of the General Assembly',
-    level: 'Intermediate — Advanced',
+    level: 'Beginner',
     delegates: '20 Delegates',
     crisis: 'Economic Shock Scenario',
     topics: [
@@ -78,7 +78,7 @@ export const COMMITTEES = [
     description: 'The Social, Humanitarian & Cultural Committee is the Third Committee of the General Assembly, dedicated to human rights, fundamental freedoms, and the protection of marginalized communities worldwide.',
     quote: 'Digital hostility stops being virtual the moment it threatens human dignity and public safety.',
     category: 'Third Committee of the General Assembly',
-    level: 'Intermediate',
+    level: 'Beginner',
     delegates: '20 Delegates',
     crisis: 'Social & Humanitarian Debate',
     topics: [
@@ -105,7 +105,7 @@ export const COMMITTEES = [
     description: 'The United Nations Office on Drugs and Crime leads global efforts against illicit drugs, organized crime, and precursor trafficking through intelligence sharing, legal frameworks, and border cooperation.',
     quote: 'Transnational trafficking endures wherever enforcement stops at national borders.',
     category: 'United Nations Office on Drugs and Crime',
-    level: 'Intermediate — Advanced',
+    level: 'Intermediate',
     delegates: '20 Delegates',
     crisis: 'Transnational Enforcement Mechanics',
     topics: [
@@ -132,7 +132,7 @@ export const COMMITTEES = [
     description: 'The United Nations Office for Outer Space Affairs promotes international cooperation in the peaceful use and exploration of outer space, guiding legal frameworks for rapidly advancing orbital technologies.',
     quote: 'Law must reach orbit before ambition outpaces accountability.',
     category: 'United Nations Office for Outer Space Affairs',
-    level: 'Advanced',
+    level: 'Intermediate',
     delegates: '20 Delegates',
     crisis: 'Orbital Governance Framework',
     topics: [
@@ -159,7 +159,7 @@ export const COMMITTEES = [
     description: 'The House of Representatives immerses delegates in a fast-paced parliamentary chamber where coalition discipline, committee hearings, and floor votes determine the fate of landmark legislation.',
     quote: 'Every bill survives on the strength of the coalition willing to defend it on the floor.',
     category: 'Specialized Parliamentary Body',
-    level: 'Intermediate — High',
+    level: 'Intermediate',
     delegates: 'To Be Announced',
     crisis: 'Live Legislative Proceedings',
     topics: [
@@ -186,7 +186,7 @@ export const COMMITTEES = [
     description: 'The Joint Crisis Committee places competing decision-making rooms into an interconnected crisis simulation, where every directive, intelligence cable, and strategic maneuver reshapes the opposing cabinet in real time.',
     quote: 'When two rooms share one clock, hesitation becomes the most costly directive of all.',
     category: 'Dual-Cabinet Crisis Committee',
-    level: 'Expert / High Stakes',
+    level: 'Advanced',
     delegates: '28 Delegates (2 Cabinets)',
     crisis: 'Continuous Dual-Cabinet Directives',
     topics: [
